@@ -15,6 +15,7 @@
 // Everything between begin() and end() is batched and submitted at end().
 
 #include "nova/core/math.h"
+#include "nova/gfx/font.h"
 #include "nova/gfx/gfx.h"
 #include "nova/gfx/texture.h"
 
@@ -43,6 +44,9 @@ void end();
 void set_camera(const Camera2D& camera);
 void set_screen_space();  // pixels, (0,0) top-left; the default after begin()
 
+// Size in pixels of the current pass's target (the last one, outside a pass).
+Vec2 target_size();
+
 // Convert between screen pixels and world coordinates for a camera, e.g. to
 // find what the mouse is pointing at. Uses the current target's size.
 Vec2 screen_to_world(const Camera2D& camera, Vec2 screen);
@@ -68,6 +72,13 @@ void rect_outline(Rect rect, f32 thickness, gfx::Color color);
 void line(Vec2 a, Vec2 b, f32 thickness, gfx::Color color);
 void circle(Vec2 center, f32 radius, gfx::Color color, i32 segments = 32);
 void triangle(Vec2 a, Vec2 b, Vec2 c, gfx::Color color);
+
+// Text (UTF-8). position is the top-left of the text box; '\n' starts a new
+// line. Use gfx::measure_text to center or right-align.
+void text(gfx::Font font, const char* utf8, Vec2 position, gfx::Color color = gfx::kWhite, f32 scale = 1.0f);
+void text(const char* utf8, Vec2 position, gfx::Color color = gfx::kWhite, f32 scale = 1.0f);  // default font
+void textf(Vec2 position, gfx::Color color, SDL_PRINTF_FORMAT_STRING const char* format, ...)
+    SDL_PRINTF_VARARG_FUNC(3);  // printf-style, default font (debug overlays)
 
 // Stats for the last completed pass (for debug overlays).
 struct Stats {

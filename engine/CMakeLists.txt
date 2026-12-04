@@ -1,10 +1,14 @@
 add_library(nova_engine STATIC
     src/app.cpp
+    src/audio/audio.cpp
+    src/audio/stb_vorbis_impl.c
     src/core/fs.cpp
     src/core/memory.cpp
     src/gfx/draw.cpp
+    src/gfx/font.cpp
     src/gfx/gfx.cpp
     src/gfx/stb_image_impl.cpp
+    src/gfx/stb_truetype_impl.cpp
     src/gfx/texture.cpp
     src/input/input.cpp
 )
@@ -29,3 +33,5 @@ nova_add_shaders(nova_engine
         shaders/sprite.vert.hlsl
         shaders/sprite.frag.hlsl
 )
+
+nova_embed_file(nova_engine FILE ${NOVA_DEFAULT_FONT} SYMBOL nova_default_font)

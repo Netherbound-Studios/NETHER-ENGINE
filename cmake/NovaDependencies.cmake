@@ -28,6 +28,43 @@ FetchContent_Declare(stb
 )
 FetchContent_MakeAvailable(stb)
 
+# ---- Luau (scripting; used by nova::lua) ------------------------------------
+set(LUAU_BUILD_CLI   OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_WEB   OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(luau SYSTEM
+    URL      https://github.com/luau-lang/luau/archive/refs/tags/0.749.tar.gz
+    URL_HASH SHA256=ba0305786382ea428a79cf6db3a89fef7ae56e129e188cd7d0d791949c21f031
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+)
+FetchContent_MakeAvailable(luau)
+
+# The VM reports script errors with longjmp instead of C++ exceptions, so a
+# shipped game (which loads precompiled bytecode) needs no exception support.
+target_compile_definitions(Luau.VM PRIVATE LUA_USE_LONGJMP=1)
+# The source compiler does use exceptions internally (it catches its own), so
+# re-enable them for it: NovaOptions strips /EHsc from the global flags.
+foreach(t Luau.Common Luau.Ast Luau.Bytecode Luau.Compiler)
+    get_target_property(_type ${t} TYPE)
+    if(MSVC AND NOT _type STREQUAL "INTERFACE_LIBRARY")
+        target_compile_options(${t} PRIVATE /EHsc)
+    endif()
+endforeach()
+# Parts of Luau we don't use (type checker, JIT, CLI helpers): only built on request.
+foreach(t Luau.Analysis Luau.CodeGen Luau.Require Luau.Config Luau.CLI.lib Luau.Inliner isocline)
+    if(TARGET ${t})
+        set_target_properties(${t} PROPERTIES EXCLUDE_FROM_ALL ON)
+    endif()
+endforeach()
+
+# ---- Default font: ProggyClean (MIT, Tristan Grimmer), embedded in the engine
+set(NOVA_DEFAULT_FONT ${CMAKE_BINARY_DIR}/_deps/fonts/ProggyClean.ttf)
+file(DOWNLOAD
+    https://raw.githubusercontent.com/bluescan/proggyfonts/139ec08a38096161291792313ef5803fc4f0e37b/ProggyOriginal/ProggyClean.ttf
+    ${NOVA_DEFAULT_FONT}
+    EXPECTED_HASH SHA256=527d2a443ce051f93f7e77b855609722b8cb220a9f104b4aa037be5c90b71324)
+
 add_library(nova_stb INTERFACE)
 add_library(nova::stb ALIAS nova_stb)
 target_include_directories(nova_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})

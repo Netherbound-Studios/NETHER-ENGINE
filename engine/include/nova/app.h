@@ -37,7 +37,7 @@ struct AppConfig {
     void (*shutdown)(void* user)                     = nullptr;
 };
 
-void        request_quit();
+void        request_quit(bool failure = false);  // failure: the process exits with a nonzero code
 SDL_Window* window();
 f64         time_seconds();  // seconds since startup
 u64         frame_index();

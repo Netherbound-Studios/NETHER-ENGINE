@@ -11,6 +11,8 @@
 #include "nova/core/fs.h"
 #include "nova/gfx/gfx.h"
 #include "nova/gfx/texture.h"
+#include "nova/gfx/font.h"
 #include "nova/gfx/draw.h"
 #include "nova/input/input.h"
+#include "nova/audio/audio.h"
 #include "nova/app.h"

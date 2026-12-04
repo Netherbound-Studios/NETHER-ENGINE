@@ -338,6 +338,8 @@ void set_screen_space() {
     push_matrix(ortho(0.0f, static_cast<f32>(g.width), static_cast<f32>(g.height), 0.0f));
 }
 
+Vec2 target_size() { return {static_cast<f32>(g.width), static_cast<f32>(g.height)}; }
+
 Vec2 screen_to_world(const Camera2D& camera, Vec2 screen) {
     const Vec2 centered = screen - Vec2{static_cast<f32>(g.width) * 0.5f, static_cast<f32>(g.height) * 0.5f};
     return transform_point(inverse_affine_2d(camera_view(camera)), centered);
@@ -457,6 +459,14 @@ void triangle(Vec2 a, Vec2 b, Vec2 c, gfx::Color color) {
 Stats last_stats() { return g.stats; }
 
 namespace detail {
+
+void push_textured_quad(gfx::Texture texture, const Vec2 p[4], const Vec2 uv[4], gfx::Color color) {
+    if (!g.in_pass) return;
+    SDL_GPUTexture* tex = gfx::detail::texture_gpu(texture);
+    if (!tex) return;
+    use_texture(tex, gfx::detail::texture_sampler(texture));
+    push_quad(p, uv, pack_color(color));
+}
 
 bool init() {
     g.vs = gfx::create_shader(nova_shaders::sprite_vert);

@@ -66,4 +66,11 @@ bool read_asset(const char* path, Array<u8>& out) {
     return read_file(full, out);
 }
 
+bool asset_exists(const char* path) {
+    char full[kMaxPath];
+    SDL_snprintf(full, sizeof(full), "%s%s", asset_root(), path);
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(full, &info) && info.type == SDL_PATHTYPE_FILE;
+}
+
 }  // namespace nova::fs

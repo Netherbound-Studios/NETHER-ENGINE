@@ -1,0 +1,135 @@
+// nova: the generic runtime for games written entirely in Lua (Luau).
+//
+//   nova.exe <game folder> [--frames N]
+//
+// A game folder contains main.luau (required) and conf.luau (optional window
+// settings), plus any assets. Without a folder argument, the runtime looks for
+// a "game" folder next to the executable, then for "assets".
+//
+// Dev conveniences: F5 reloads all scripts; a script error shows an error
+// screen instead of closing the game. With --frames N, the runtime quits after
+// N frames and exits with a failure code if a script error happened (for CI).
+
+#include "nova/lua/lua.h"
+#include "nova/nova.h"
+
+#include <SDL3/SDL_filesystem.h>
+
+using namespace nova;
+
+namespace {
+
+struct Runtime {
+    lua::GameConfig config;
+    bool            failed       = false;
+    u64             frames_limit = 0;
+    char            root[1024]   = {};
+};
+
+Runtime g_rt;
+
+bool start_scripts() {
+    g_rt.failed = !lua::init() || !lua::run_file("main.luau") || !lua::call("init");
+    return !g_rt.failed;
+}
+
+void stop_scripts() {
+    if (lua::initialized() && !g_rt.failed) lua::call("shutdown");
+    lua::shutdown();
+}
+
+bool on_init(void*) {
+    start_scripts();  // errors show on the error screen
+    return true;
+}
+
+void on_update(void*, f32 dt) {
+    if (input::key_pressed(input::Key::F5)) {
+        NOVA_INFO("reloading scripts");
+        stop_scripts();
+        lua::clear_error();
+        start_scripts();
+    }
+    if (!g_rt.failed && !lua::call("update", static_cast<f64>(dt))) g_rt.failed = true;
+
+    if (g_rt.frames_limit && nova::frame_index() + 1 >= g_rt.frames_limit) {
+        request_quit(g_rt.failed);
+    }
+}
+
+void draw_error_screen() {
+    const Vec2 size = draw::target_size();
+    draw::rect({0, 0, size.x, size.y}, gfx::rgba(0x1a0c10ff));
+    draw::text("Script error", {24, 20}, gfx::rgba(0xff6070ff), 2.0f);
+    draw::text(lua::last_error(), {24, 64}, gfx::rgba(0xe8e0e0ff));
+    draw::text("Fix the script and press F5 to reload.", {24, size.y - 36}, gfx::rgba(0xa09090ff));
+}
+
+void on_render(void*, gfx::Frame& frame) {
+    draw::begin(frame, {.clear = true, .clear_color = lua::background_color()});
+    if (!g_rt.failed && !lua::call("draw")) g_rt.failed = true;
+    if (g_rt.failed) {
+        draw::set_screen_space();
+        draw_error_screen();
+    }
+    draw::end();
+}
+
+void on_shutdown(void*) { stop_scripts(); }
+
+bool file_exists(const char* path) {
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE;
+}
+
+// Picks the game folder and makes it the asset root.
+bool choose_game_folder(const char* arg) {
+    char candidate[1024];
+    if (arg) {
+        const usize len = SDL_strlen(arg);
+        const bool  sep = len > 0 && (arg[len - 1] == '/' || arg[len - 1] == '\\');
+        SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%s%s", arg, sep ? "" : "/");
+    } else {
+        SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%sgame/", SDL_GetBasePath());
+        SDL_snprintf(candidate, sizeof(candidate), "%smain.luau", g_rt.root);
+        if (!file_exists(candidate)) SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%sassets/", SDL_GetBasePath());
+    }
+    SDL_snprintf(candidate, sizeof(candidate), "%smain.luau", g_rt.root);
+    if (!file_exists(candidate)) {
+        NOVA_ERROR("no main.luau in '%s'. Usage: nova <game folder> [--frames N]", g_rt.root);
+        return false;
+    }
+    fs::set_asset_root(g_rt.root);
+    return true;
+}
+
+}  // namespace
+
+AppConfig nova_main(int argc, char** argv) {
+    const char* folder = nullptr;
+    for (int i = 1; i < argc; ++i) {
+        if (SDL_strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
+            g_rt.frames_limit = SDL_strtoull(argv[++i], nullptr, 10);
+        } else if (argv[i][0] != '-') {
+            folder = argv[i];
+        }
+    }
+
+    AppConfig cfg;
+    if (!choose_game_folder(folder)) {
+        cfg.init = [](void*) { return false; };  // nothing to run
+        return cfg;
+    }
+    if (fs::asset_exists("conf.luau")) lua::load_config("conf.luau", g_rt.config);
+
+    cfg.title     = g_rt.config.title;
+    cfg.width     = g_rt.config.width;
+    cfg.height    = g_rt.config.height;
+    cfg.resizable = g_rt.config.resizable;
+    cfg.vsync     = g_rt.config.vsync;
+    cfg.init      = on_init;
+    cfg.update    = on_update;
+    cfg.render    = on_render;
+    cfg.shutdown  = on_shutdown;
+    return cfg;
+}

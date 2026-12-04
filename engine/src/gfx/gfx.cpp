@@ -137,7 +137,7 @@ bool init(SDL_Window* window, bool vsync) {
 
     NOVA_INFO("GPU backend: %s%s", backend_name(), debug_mode ? " (debug)" : "");
 
-    if (!textures_init() || !draw::detail::init()) {
+    if (!textures_init() || !draw::detail::init() || !fonts_init()) {
         shutdown();
         return false;
     }
@@ -149,6 +149,7 @@ void shutdown() {
         return;
     }
     SDL_WaitForGPUIdle(g_device);
+    fonts_shutdown();
     draw::detail::shutdown();
     textures_shutdown();
     if (g_window) {

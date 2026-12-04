@@ -17,9 +17,12 @@ option(NOVA_BUILD_TESTS "Build the engine tests under tests/" ON)
 include(NovaOptions)       # compiler flags shared by engine + games (no exceptions / RTTI)
 include(NovaDependencies)  # SDL3 and other third-party code
 include(NovaShaders)       # nova_add_shaders() + the shader compiler host tool
+include(NovaEmbed)         # nova_embed_file()
 include(NovaGame)          # nova_add_game()
 
 add_subdirectory(engine)
+add_subdirectory(engine/lua)
+add_subdirectory(runtime)
 
 if(NOVA_BUILD_GAMES)
     add_subdirectory(games/sandbox)

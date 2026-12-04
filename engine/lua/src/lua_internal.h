@@ -1,0 +1,52 @@
+#pragma once
+
+// Shared between the Lua module's source files.
+//
+// IMPORTANT: Luau reports script errors with longjmp (LUA_USE_LONGJMP=1), and
+// the engine is built without C++ exceptions, so a longjmp out of a binding
+// skips C++ destructors. In binding functions: read and validate every argument
+// (luaL_check*) BEFORE creating any object with a destructor (e.g. Array), and
+// never call luaL_error or lua_call while such an object is alive.
+
+#include "nova/lua/lua.h"
+
+#include <lua.h>
+#include <lualib.h>
+
+namespace nova::lua::detail {
+
+// bindings
+void open_core(lua_State* L);      // nova.*, print, require
+void open_graphics(lua_State* L);  // nova.graphics
+void open_input(lua_State* L);     // nova.input
+void open_audio(lua_State* L);     // nova.audio
+void release_graphics();  // frees textures and fonts scripts loaded, resets state
+void release_audio();     // frees sounds scripts loaded, stops their voices
+
+// Loads a chunk (source or bytecode) onto L's stack as a function.
+// Returns 0 on success; otherwise pushes an error message and returns nonzero.
+int load_chunk(lua_State* L, const u8* data, usize size, const char* chunk_name);
+
+// Builds a table of functions, leaves it on the stack.
+struct Function {
+    const char*   name;
+    lua_CFunction fn;
+};
+void push_library(lua_State* L, const Function* functions);
+
+// Argument helpers.
+inline f32 arg_f32(lua_State* L, int i) { return static_cast<f32>(luaL_checknumber(L, i)); }
+inline f32 opt_f32(lua_State* L, int i, f64 def) { return static_cast<f32>(luaL_optnumber(L, i, def)); }
+inline u32 arg_handle(lua_State* L, int i) {
+    const f64 v = luaL_checknumber(L, i);  // handles are integers; anything else is an invalid handle
+    return v >= 0.0 && v <= 4294967295.0 ? static_cast<u32>(v) : 0u;
+}
+
+// Colors: a number 0xRRGGBBAA, or a table {r, g, b, a} with 0..1 components (a optional).
+gfx::Color arg_color(lua_State* L, int i, gfx::Color fallback);
+
+// Optional table field readers (the table is at index t).
+f32  field_f32(lua_State* L, int t, const char* key, f32 fallback);
+bool field_bool(lua_State* L, int t, const char* key, bool fallback);
+
+}  // namespace nova::lua::detail

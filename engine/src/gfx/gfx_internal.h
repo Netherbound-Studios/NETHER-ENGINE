@@ -2,6 +2,7 @@
 
 // Engine-internal graphics lifecycle, driven by the app layer (and by tests).
 
+#include "nova/core/math.h"
 #include "nova/gfx/gfx.h"
 #include "nova/gfx/texture.h"
 
@@ -31,6 +32,10 @@ bool            texture_is_render_target(Texture texture);
 
 constexpr SDL_GPUTextureFormat kTextureFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 
+// ---- fonts (font.cpp) ----
+bool fonts_init();
+void fonts_shutdown();
+
 }  // namespace nova::gfx::detail
 
 namespace nova::draw::detail {
@@ -38,5 +43,8 @@ namespace nova::draw::detail {
 // draw.cpp
 bool init();
 void shutdown();
+
+// Adds one textured quad to the current pass (used by text rendering).
+void push_textured_quad(gfx::Texture texture, const Vec2 p[4], const Vec2 uv[4], gfx::Color color);
 
 }  // namespace nova::draw::detail

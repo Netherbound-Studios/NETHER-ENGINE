@@ -19,6 +19,9 @@ void        set_asset_root(const char* directory);
 // Reads a whole asset ("textures/player.png") into out. Logs and returns false on failure.
 bool read_asset(const char* path, Array<u8>& out);
 
+// True if the asset exists as a file (no logging).
+bool asset_exists(const char* path);
+
 // Reads a whole file by OS path. Prefer read_asset for game data.
 bool read_file(const char* path, Array<u8>& out);
 

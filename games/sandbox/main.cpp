@@ -3,6 +3,7 @@
 //   Move  (WASD / arrows / left stick / d-pad)   fly the ship; the camera follows
 //   Pulse (Space / left click / South button)    push nearby stars away, flash, rumble
 //   Zoom  (mouse wheel / shoulder buttons)
+//   Mute  (M / Y-Triangle button)
 //   Quit  (Escape / Back button)
 //   --frames N on the command line quits after N frames (smoke tests).
 
@@ -22,7 +23,7 @@ constexpr f32   kPulseRange = 160.0f;
 
 struct Actions {
     input::Action move_left, move_right, move_up, move_down;
-    input::Action pulse, zoom_in, zoom_out, quit;
+    input::Action pulse, zoom_in, zoom_out, mute, quit;
 };
 
 struct Star {
@@ -37,6 +38,10 @@ struct Sandbox {
     u64            quit_after_frames = 0;
     Actions        act               = {};
     gfx::Texture   ship              = {};
+    audio::Sound   pulse_sound       = {};
+    audio::Sound   hum_sound         = {};
+    audio::Voice   engine_voice      = {};
+    bool           muted             = false;
     Vec2           player            = {};
     f32            player_angle      = 0.0f;
     draw::Camera2D camera            = {{}, 3.0f, 0.0f};
@@ -44,6 +49,7 @@ struct Sandbox {
     f32            flash             = 0.0f;
     f32            fps_timer         = 0.0f;
     u32            fps_count         = 0;
+    u32            fps_shown         = 0;
 };
 
 Sandbox g_sandbox;
@@ -62,7 +68,11 @@ void bind_actions(Actions& a) {
     a.pulse      = input::action("pulse");
     a.zoom_in    = input::action("zoom_in");
     a.zoom_out   = input::action("zoom_out");
+    a.mute       = input::action("mute");
     a.quit       = input::action("quit");
+
+    input::bind(a.mute, Key::M);
+    input::bind(a.mute, GamepadButton::North);
 
     input::bind(a.move_left, Key::A);
     input::bind(a.move_left, Key::Left);
@@ -104,6 +114,12 @@ bool init(void* user) {
     s.ship = gfx::load_texture("ship.png", gfx::Filter::Nearest);
     if (!gfx::texture_valid(s.ship)) return false;
 
+    s.pulse_sound = audio::load_sound("pulse.wav");
+    s.hum_sound   = audio::load_sound("hum.wav");
+    // Ambient drone, plus the same hum pitched up as the ship's engine (silent until moving).
+    audio::play(s.hum_sound, {.volume = 0.25f, .loop = true, .bus = audio::Bus::Ambient, .fade_in = 2.0f});
+    s.engine_voice = audio::play(s.hum_sound, {.volume = 0.0f, .pitch = 2.0f, .loop = true});
+
     for (Star& star : s.stars) {
         star.position = {random_range(-kWorldHalf, kWorldHalf), random_range(-kWorldHalf, kWorldHalf)};
         star.velocity = {random_range(-30, 30), random_range(-30, 30)};
@@ -130,6 +146,16 @@ void update(void* user, f32 dt) {
     s.player.y = clamp(s.player.y, -kWorldHalf, kWorldHalf);
     if (length(move) > 0.1f) s.player_angle = SDL_atan2f(move.x, -move.y);  // sprite faces up
 
+    // Engine sound follows the throttle.
+    const f32 throttle = length(move);
+    audio::set_volume(s.engine_voice, throttle * 0.35f);
+    audio::set_pitch(s.engine_voice, 1.6f + throttle * 0.8f);
+
+    if (input::action_pressed(s.act.mute)) {
+        s.muted = !s.muted;
+        audio::set_master_volume(s.muted ? 0.0f : 1.0f);
+    }
+
     // Camera: follow smoothly, zoom with wheel / shoulders.
     s.camera.position += (s.player - s.camera.position) * clamp(dt * 6.0f, 0.0f, 1.0f);
     f32 zoom_steps = input::mouse_wheel();
@@ -141,6 +167,7 @@ void update(void* user, f32 dt) {
     if (input::action_pressed(s.act.pulse)) {
         s.flash = 1.0f;
         input::gamepad_rumble(input::kAnyPlayer, 0.4f, 0.8f, 150);
+        audio::play(s.pulse_sound, {.volume = 0.8f, .pitch = random_range(0.9f, 1.1f)});
         for (Star& star : s.stars) {
             const Vec2 d    = star.position - s.player;
             const f32  dist = length(d);
@@ -172,6 +199,7 @@ void update(void* user, f32 dt) {
     if (s.fps_timer >= 1.0f) {
         const draw::Stats st = draw::last_stats();
         NOVA_TRACE("fps: %u | draw calls %u, vertices %u", s.fps_count, st.draw_calls, st.vertices);
+        s.fps_shown = s.fps_count;
         s.fps_timer = 0.0f;
         s.fps_count = 0;
     }
@@ -227,9 +255,29 @@ void render(void* user, gfx::Frame& frame) {
     // ---- HUD ----
     draw::set_screen_space();
     const f32 w = static_cast<f32>(frame.width);
-    draw::rect({16, 16, 220, 14}, gfx::rgba(0x00000088));
-    draw::rect({18, 18, 216 * (1.0f - s.flash), 10}, gfx::rgba(0x5ab4f0ff));
-    if (input::gamepad_count() > 0) draw::circle({w - 24, 24}, 6, gfx::kGreen);  // pad connected
+    const f32 h = static_cast<f32>(frame.height);
+
+    draw::text("NOVA SANDBOX", {16, 14}, gfx::rgba(0x5ab4f0ff), 2.0f);
+    draw::rect({16, 48, 220, 6}, gfx::rgba(0x00000088));
+    draw::rect({17, 49, 218 * (1.0f - s.flash), 4}, gfx::rgba(0x5ab4f0ff));
+
+    const draw::Stats st = draw::last_stats();
+    draw::textf({16, 62}, gfx::rgba(0xc8d0e0ff), "%u fps | %u draw calls | %u vertices", s.fps_shown, st.draw_calls,
+                st.vertices);
+    draw::textf({16, 78}, gfx::rgba(0xc8d0e0ff), "zoom %.1fx | audio %s%s", static_cast<double>(s.camera.zoom),
+                audio::device_open() ? "on" : "off (no device)", s.muted ? " (muted)" : "");
+
+    if (input::gamepad_count() > 0) {
+        const char* pad = input::gamepad_name(0);
+        const Vec2  sz  = gfx::measure_text(gfx::default_font(), pad);
+        draw::circle({w - sz.x - 32, 22}, 5, gfx::kGreen);
+        draw::text(pad, {w - sz.x - 20, 15}, gfx::rgba(0xc8d0e0ff));
+    }
+
+    const char* help = "WASD/stick: fly   Space/A: pulse   Wheel/LB/RB: zoom   M/Y: mute   Esc: quit";
+    const Vec2  hs   = gfx::measure_text(gfx::default_font(), help);
+    draw::rect({(w - hs.x) * 0.5f - 8, h - hs.y - 20, hs.x + 16, hs.y + 8}, gfx::rgba(0x00000099));
+    draw::text(help, {(w - hs.x) * 0.5f, h - hs.y - 16}, gfx::rgba(0xffffffcc));
 
     draw::end();
 }
@@ -237,6 +285,8 @@ void render(void* user, gfx::Frame& frame) {
 void shutdown(void* user) {
     auto& s = *static_cast<Sandbox*>(user);
     gfx::destroy_texture(s.ship);
+    audio::destroy_sound(s.pulse_sound);
+    audio::destroy_sound(s.hum_sound);
     NOVA_INFO("sandbox: shutdown");
 }
 

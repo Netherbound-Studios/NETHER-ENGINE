@@ -283,6 +283,74 @@ NOVA_TEST(stale_handles_are_rejected) {
     CHECK(near(at(px, 0, 0), 0, 0, 0));
 }
 
+NOVA_TEST(default_font_metrics) {
+    const gfx::Font f = gfx::default_font();
+    CHECK(gfx::font_valid(f));
+    CHECK(gfx::font_size(f) == 13.0f);
+    const f32 lh = gfx::font_line_height(f);
+    CHECK(lh > 10.0f && lh < 20.0f);
+
+    const Vec2 one  = gfx::measure_text(f, "A");
+    const Vec2 four = gfx::measure_text(f, "AAAA");
+    CHECK(one.x > 0.0f && SDL_fabsf(four.x - 4.0f * one.x) < 0.01f);  // monospace
+    CHECK(SDL_fabsf(one.y - lh) < 0.01f);
+    const Vec2 two_lines = gfx::measure_text(f, "AA\nA");
+    CHECK(SDL_fabsf(two_lines.y - 2.0f * lh) < 0.01f);
+    CHECK(SDL_fabsf(two_lines.x - 2.0f * one.x) < 0.01f);  // widest line
+    CHECK(SDL_fabsf(gfx::measure_text(f, "AA", 2.0f).x - 4.0f * one.x) < 0.01f);
+    CHECK(gfx::measure_text(f, "").x == 0.0f);
+    // Latin-1 has glyphs; other scripts fall back to '?' with the same advance.
+    CHECK(SDL_fabsf(gfx::measure_text(f, "\xC3\xA9").x - one.x) < 0.01f);       // é
+    CHECK(SDL_fabsf(gfx::measure_text(f, "\xE6\x97\xA5").x - one.x) < 0.01f);   // 日
+}
+
+NOVA_TEST(text_renders_where_asked) {
+    Array<u8> px;
+    Vec2      size;
+    render(g_target, gfx::kBlack, [&] {
+        size = gfx::measure_text(gfx::default_font(), "##");
+        draw::text("##", {20, 20}, gfx::kGreen);
+    }, px);
+    // Some pixel inside the text box is green; nothing outside it is lit.
+    int lit_inside = 0, lit_outside = 0;
+    for (u32 y = 0; y < kSize; ++y) {
+        for (u32 x = 0; x < kSize; ++x) {
+            const Pixel p      = at(px, x, y);
+            const bool  lit    = p.g > 128;
+            const bool  inside = x >= 20 && x < 20 + static_cast<u32>(size.x) + 1 && y >= 20 &&
+                                y < 20 + static_cast<u32>(size.y) + 1;
+            if (lit && inside) ++lit_inside;
+            if (lit && !inside) ++lit_outside;
+            if (lit && p.r > 50) ++lit_outside;  // tint must be pure green
+        }
+    }
+    CHECK(lit_inside > 10);
+    CHECK(lit_outside == 0);
+}
+
+NOVA_TEST(load_and_destroy_fonts) {
+    Array<u8> ttf;
+    CHECK(fs::read_file(NOVA_TEST_FONT_PATH, ttf));
+    const gfx::Font big = gfx::load_font_from_memory(ttf.data(), ttf.size(), 26.0f);
+    CHECK(gfx::font_valid(big));
+    CHECK(SDL_fabsf(gfx::font_line_height(big) - 2.0f * gfx::font_line_height(gfx::default_font())) < 1.0f);
+
+    Array<u8> px;
+    render(g_target, gfx::kBlack, [&] { draw::text(big, "#", {0, 0}, gfx::kWhite); }, px);
+    int lit = 0;
+    for (u32 i = 0; i < kSize * kSize; ++i) lit += px[i * 4] > 128 ? 1 : 0;
+    CHECK(lit > 40);
+
+    gfx::destroy_font(big);
+    CHECK(!gfx::font_valid(big));
+    render(g_target, gfx::kBlack, [&] { draw::text(big, "#", {0, 0}); }, px);  // stale: draws nothing
+    CHECK(near(at(px, 4, 4), 0, 0, 0));
+
+    gfx::destroy_font(gfx::default_font());  // engine-owned: ignored
+    CHECK(gfx::font_valid(gfx::default_font()));
+    CHECK(gfx::load_font_from_memory("nope", 4, 12.0f).id == 0);
+}
+
 int main(int, char**) {
     if (!SDL_Init(SDL_INIT_VIDEO) || !gfx::detail::init(nullptr, false)) {
         printf("render_test: no GPU available (%s), skipping\n", SDL_GetError());

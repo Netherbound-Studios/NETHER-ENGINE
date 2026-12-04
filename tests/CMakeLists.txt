@@ -15,3 +15,13 @@ endfunction()
 nova_add_test(input_test input_test.cpp)
 nova_add_test(render_test render_test.cpp)
 target_link_libraries(render_test PRIVATE nova::stb)
+nova_add_test(audio_test audio_test.cpp)
+target_compile_definitions(render_test PRIVATE NOVA_TEST_FONT_PATH="${NOVA_DEFAULT_FONT}")
+
+nova_add_test(lua_test lua_test.cpp)
+target_link_libraries(lua_test PRIVATE nova::lua Luau.VM)
+target_compile_definitions(lua_test PRIVATE NOVA_TEST_LUA_GAME_DIR="${PROJECT_SOURCE_DIR}/games/lua_demo/")
+
+# The Lua demo game runs headless-ish for a few frames on the real runtime; a
+# script error makes it exit with a failure code.
+add_test(NAME lua_demo COMMAND nova_runtime ${PROJECT_SOURCE_DIR}/games/lua_demo --frames 120)
