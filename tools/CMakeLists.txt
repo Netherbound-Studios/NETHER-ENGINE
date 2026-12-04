@@ -1,0 +1,43 @@
+# NOVA host tools: programs that run on the development machine at build time
+# (shader compiler, later asset packers).
+#
+# This is a separate CMake project so it always builds for the HOST, even when
+# the engine is cross-compiled for a console. The main build pulls it in with
+# ExternalProject (see cmake/NovaShaders.cmake).
+#
+# Tools are PC-only, so the engine's code rules (no exceptions/RTTI, SDL-only
+# platform access) do not apply here.
+
+cmake_minimum_required(VERSION 3.25)
+project(NovaTools LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+include(FetchContent)
+
+# ---- glslang (HLSL -> SPIR-V), library only: the standalone CLI needs Python.
+set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
+set(ENABLE_OPT              OFF CACHE BOOL "" FORCE)  # no SPIRV-Tools dependency
+set(ENABLE_HLSL             ON  CACHE BOOL "" FORCE)
+set(ENABLE_SPVREMAPPER      OFF CACHE BOOL "" FORCE)
+set(GLSLANG_TESTS           OFF CACHE BOOL "" FORCE)
+set(GLSLANG_ENABLE_INSTALL  OFF CACHE BOOL "" FORCE)
+set(BUILD_EXTERNAL          OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS       OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(glslang
+    URL      https://github.com/KhronosGroup/glslang/archive/refs/tags/16.7.0.tar.gz
+    URL_HASH SHA256=68b6beb0d4575fdac61b0530a46a427993543124f751fd08954048b4bf6ec04e
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+)
+FetchContent_MakeAvailable(glslang)
+
+# ---- nova_shaderc ----
+add_executable(nova_shaderc shaderc/main.cpp)
+target_link_libraries(nova_shaderc PRIVATE glslang::glslang glslang::glslang-default-resource-limits)
+if(MSVC)
+    target_compile_options(nova_shaderc PRIVATE /W4 /utf-8)
+endif()
+
+install(TARGETS nova_shaderc RUNTIME DESTINATION bin)

@@ -1,7 +1,12 @@
 add_library(nova_engine STATIC
     src/app.cpp
+    src/core/fs.cpp
     src/core/memory.cpp
+    src/gfx/draw.cpp
     src/gfx/gfx.cpp
+    src/gfx/stb_image_impl.cpp
+    src/gfx/texture.cpp
+    src/input/input.cpp
 )
 add_library(nova::engine ALIAS nova_engine)
 
@@ -14,5 +19,13 @@ target_include_directories(nova_engine
 # directly for things the engine doesn't wrap yet.
 target_link_libraries(nova_engine
     PUBLIC  SDL3::SDL3-static
-    PRIVATE nova::options
+    PRIVATE nova::options nova::stb
+)
+
+target_compile_definitions(nova_engine PRIVATE NOVA_SHADERS_DXIL=${NOVA_SHADERS_DXIL})
+
+nova_add_shaders(nova_engine
+    SOURCES
+        shaders/sprite.vert.hlsl
+        shaders/sprite.frag.hlsl
 )

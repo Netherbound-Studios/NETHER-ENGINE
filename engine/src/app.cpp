@@ -1,6 +1,7 @@
 #include "app_internal.h"
 
 #include "gfx/gfx_internal.h"
+#include "input/input_internal.h"
 #include "nova/core/log.h"
 #include "nova/core/memory.h"
 
@@ -89,6 +90,8 @@ SDL_AppResult app_iterate() {
     }
 
     const AppConfig& cfg = g_app.config;
+
+    input::detail::begin_frame();
     if (cfg.update) {
         cfg.update(cfg.user, dt);
     }
@@ -101,6 +104,7 @@ SDL_AppResult app_iterate() {
         cfg.render(cfg.user, frame);
     }
     gfx::detail::end_frame(frame);
+    input::detail::end_frame();
 
     ++g_app.frame;
     return g_app.quit ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
@@ -110,6 +114,7 @@ SDL_AppResult app_event(const SDL_Event& event) {
     if (event.type == SDL_EVENT_QUIT) {
         g_app.quit = true;
     }
+    input::detail::handle_event(event);
     if (g_app.config.event) {
         g_app.config.event(g_app.config.user, event);
     }
@@ -121,6 +126,7 @@ void app_quit(SDL_AppResult result) {
     if (g_app.game_started && g_app.config.shutdown) {
         g_app.config.shutdown(g_app.config.user);
     }
+    input::detail::shutdown();
     gfx::detail::shutdown();
     if (g_app.window) {
         SDL_DestroyWindow(g_app.window);

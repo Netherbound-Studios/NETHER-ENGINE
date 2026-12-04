@@ -1,0 +1,80 @@
+#pragma once
+
+// nova::draw: immediate-mode 2D drawing with automatic batching.
+//
+//   void render(void*, gfx::Frame& frame) {
+//       draw::begin(frame, {.clear = true, .clear_color = gfx::kBlack});
+//       draw::set_camera({.position = player_pos, .zoom = 2.0f});
+//       draw::sprite({.texture = tex, .position = player_pos, .origin = {0.5f, 0.5f}});
+//       draw::set_screen_space();
+//       draw::rect({10, 10, 200, 20}, gfx::kRed);   // HUD
+//       draw::end();
+//   }
+//
+// Coordinates: pixels, +x right, +y DOWN. Screen space has (0,0) at the top-left.
+// Everything between begin() and end() is batched and submitted at end().
+
+#include "nova/core/math.h"
+#include "nova/gfx/gfx.h"
+#include "nova/gfx/texture.h"
+
+namespace nova::draw {
+
+struct Rect {
+    f32 x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+};
+
+struct Pass {
+    gfx::Texture target      = {};     // invalid = the frame's window
+    bool         clear       = false;
+    gfx::Color   clear_color = gfx::kBlack;
+};
+
+// A world-space view. position is the world point shown at the center of the target.
+struct Camera2D {
+    Vec2 position = {};
+    f32  zoom     = 1.0f;
+    f32  rotation = 0.0f;  // radians
+};
+
+void begin(gfx::Frame& frame, const Pass& pass = {});
+void end();
+
+void set_camera(const Camera2D& camera);
+void set_screen_space();  // pixels, (0,0) top-left; the default after begin()
+
+// Convert between screen pixels and world coordinates for a camera, e.g. to
+// find what the mouse is pointing at. Uses the current target's size.
+Vec2 screen_to_world(const Camera2D& camera, Vec2 screen);
+Vec2 world_to_screen(const Camera2D& camera, Vec2 world);
+
+struct Sprite {
+    gfx::Texture texture  = {};
+    Vec2         position = {};
+    Vec2         size     = {};               // zero = source size
+    Rect         source   = {};               // pixels in the texture; zero = whole texture
+    Vec2         origin   = {};               // pivot, 0..1 of size: {0.5, 0.5} = center
+    f32          rotation = 0.0f;             // radians around origin; positive = clockwise on screen
+    gfx::Color   color    = gfx::kWhite;      // tint (multiplied)
+    bool         flip_x   = false;
+    bool         flip_y   = false;
+};
+
+void sprite(const Sprite& sprite);
+void texture(gfx::Texture texture, Vec2 position, gfx::Color tint = gfx::kWhite);
+
+void rect(Rect rect, gfx::Color color);
+void rect_outline(Rect rect, f32 thickness, gfx::Color color);
+void line(Vec2 a, Vec2 b, f32 thickness, gfx::Color color);
+void circle(Vec2 center, f32 radius, gfx::Color color, i32 segments = 32);
+void triangle(Vec2 a, Vec2 b, Vec2 c, gfx::Color color);
+
+// Stats for the last completed pass (for debug overlays).
+struct Stats {
+    u32 draw_calls = 0;
+    u32 vertices   = 0;
+    u32 indices    = 0;
+};
+Stats last_stats();
+
+}  // namespace nova::draw

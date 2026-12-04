@@ -1,0 +1,479 @@
+// 2D batch renderer. Geometry for a whole pass is collected on the CPU, then
+// end() uploads it in one copy pass and replays it as a few draw calls, one per
+// run of (texture, sampler, transform).
+
+#include "gfx_internal.h"
+
+#include "nova/core/log.h"
+#include "nova/gfx/draw.h"
+#include "nova/gfx/shader.h"
+
+// Generated from engine/shaders/*.hlsl by nova_add_shaders().
+#include "sprite_frag.h"
+#include "sprite_vert.h"
+
+namespace nova::draw {
+namespace {
+
+struct Vertex {
+    f32 x, y;
+    f32 u, v;
+    u32 color;  // RGBA8, bytes in r,g,b,a order
+};
+static_assert(sizeof(Vertex) == 20);
+
+struct Batch {
+    SDL_GPUTexture* texture;
+    SDL_GPUSampler* sampler;
+    u32             matrix;  // index into State::matrices
+    u32             first_index;
+    u32             index_count;
+};
+
+struct PipelineEntry {
+    SDL_GPUTextureFormat     format;
+    SDL_GPUGraphicsPipeline* pipeline;
+};
+
+constexpr i32 kMaxPipelines      = 4;
+constexpr u32 kInitialBufferSize = 64 * 1024;
+
+struct State {
+    SDL_GPUShader* vs = nullptr;
+    SDL_GPUShader* fs = nullptr;
+
+    PipelineEntry pipelines[kMaxPipelines] = {};
+    i32           pipeline_count           = 0;
+
+    SDL_GPUBuffer*         vbuf      = nullptr;
+    u32                    vbuf_size = 0;
+    SDL_GPUBuffer*         ibuf      = nullptr;
+    u32                    ibuf_size = 0;
+    SDL_GPUTransferBuffer* tbuf      = nullptr;
+    u32                    tbuf_size = 0;
+
+    Array<Vertex> vertices;
+    Array<u32>    indices;
+    Array<Batch>  batches;
+    Array<Mat4>   matrices;
+
+    bool                  in_pass     = false;
+    SDL_GPUCommandBuffer* cmd         = nullptr;
+    SDL_GPUTexture*       target      = nullptr;
+    SDL_GPUTextureFormat  format      = SDL_GPU_TEXTUREFORMAT_INVALID;
+    u32                   width       = 0;
+    u32                   height      = 0;
+    bool                  clear       = false;
+    gfx::Color            clear_color = {};
+
+    Stats stats;
+};
+
+State g;
+
+u32 pack_color(gfx::Color c) {
+    auto byte = [](f32 v) { return static_cast<u32>(clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+    return byte(c.r) | (byte(c.g) << 8) | (byte(c.b) << 16) | (byte(c.a) << 24);
+}
+
+SDL_GPUGraphicsPipeline* get_pipeline(SDL_GPUTextureFormat format) {
+    for (i32 i = 0; i < g.pipeline_count; ++i) {
+        if (g.pipelines[i].format == format) return g.pipelines[i].pipeline;
+    }
+    if (g.pipeline_count >= kMaxPipelines) {
+        NOVA_ERROR("draw: too many target formats");
+        return nullptr;
+    }
+
+    SDL_GPUColorTargetDescription target       = {};
+    target.format                              = format;
+    target.blend_state.enable_blend            = true;
+    target.blend_state.src_color_blendfactor   = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+    target.blend_state.dst_color_blendfactor   = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    target.blend_state.color_blend_op          = SDL_GPU_BLENDOP_ADD;
+    target.blend_state.src_alpha_blendfactor   = SDL_GPU_BLENDFACTOR_ONE;
+    target.blend_state.dst_alpha_blendfactor   = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    target.blend_state.alpha_blend_op          = SDL_GPU_BLENDOP_ADD;
+
+    SDL_GPUVertexBufferDescription buffer = {};
+    buffer.slot                           = 0;
+    buffer.pitch                          = sizeof(Vertex);
+    buffer.input_rate                     = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+
+    SDL_GPUVertexAttribute attributes[3] = {};
+    attributes[0]                        = {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(Vertex, x)};
+    attributes[1]                        = {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(Vertex, u)};
+    attributes[2]                        = {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(Vertex, color)};
+
+    SDL_GPUGraphicsPipelineCreateInfo info                = {};
+    info.vertex_shader                                    = g.vs;
+    info.fragment_shader                                  = g.fs;
+    info.vertex_input_state.vertex_buffer_descriptions    = &buffer;
+    info.vertex_input_state.num_vertex_buffers            = 1;
+    info.vertex_input_state.vertex_attributes             = attributes;
+    info.vertex_input_state.num_vertex_attributes         = 3;
+    info.primitive_type                                   = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    info.rasterizer_state.fill_mode                       = SDL_GPU_FILLMODE_FILL;
+    info.rasterizer_state.cull_mode                       = SDL_GPU_CULLMODE_NONE;
+    info.target_info.color_target_descriptions            = &target;
+    info.target_info.num_color_targets                    = 1;
+
+    SDL_GPUGraphicsPipeline* pipeline = SDL_CreateGPUGraphicsPipeline(gfx::device(), &info);
+    if (!pipeline) {
+        NOVA_ERROR("SDL_CreateGPUGraphicsPipeline failed: %s", SDL_GetError());
+        return nullptr;
+    }
+    g.pipelines[g.pipeline_count++] = {format, pipeline};
+    return pipeline;
+}
+
+u32 grown_size(u32 current, u32 needed) {
+    u32 size = current ? current : kInitialBufferSize;
+    while (size < needed) size *= 2;
+    return size;
+}
+
+bool ensure_gpu_buffer(SDL_GPUBuffer*& buffer, u32& size, u32 needed, SDL_GPUBufferUsageFlags usage) {
+    if (buffer && needed <= size) return true;
+    if (buffer) SDL_ReleaseGPUBuffer(gfx::device(), buffer);  // deferred until the GPU is done
+    SDL_GPUBufferCreateInfo info = {};
+    info.usage                   = usage;
+    info.size                    = grown_size(size, needed);
+    buffer                       = SDL_CreateGPUBuffer(gfx::device(), &info);
+    size                         = buffer ? info.size : 0;
+    if (!buffer) NOVA_ERROR("SDL_CreateGPUBuffer failed: %s", SDL_GetError());
+    return buffer != nullptr;
+}
+
+bool ensure_transfer_buffer(u32 needed) {
+    if (g.tbuf && needed <= g.tbuf_size) return true;
+    if (g.tbuf) SDL_ReleaseGPUTransferBuffer(gfx::device(), g.tbuf);
+    SDL_GPUTransferBufferCreateInfo info = {};
+    info.usage                           = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    info.size                            = grown_size(g.tbuf_size, needed);
+    g.tbuf                               = SDL_CreateGPUTransferBuffer(gfx::device(), &info);
+    g.tbuf_size                          = g.tbuf ? info.size : 0;
+    if (!g.tbuf) NOVA_ERROR("SDL_CreateGPUTransferBuffer failed: %s", SDL_GetError());
+    return g.tbuf != nullptr;
+}
+
+bool upload_geometry() {
+    const u32 vbytes = static_cast<u32>(g.vertices.size_bytes());
+    const u32 ibytes = static_cast<u32>(g.indices.size_bytes());
+    if (!ensure_gpu_buffer(g.vbuf, g.vbuf_size, vbytes, SDL_GPU_BUFFERUSAGE_VERTEX) ||
+        !ensure_gpu_buffer(g.ibuf, g.ibuf_size, ibytes, SDL_GPU_BUFFERUSAGE_INDEX) ||
+        !ensure_transfer_buffer(vbytes + ibytes)) {
+        return false;
+    }
+
+    // cycle = true: if an earlier pass this frame still uses these buffers, SDL
+    // hands us fresh memory instead of overwriting data in flight.
+    auto* mapped = static_cast<u8*>(SDL_MapGPUTransferBuffer(gfx::device(), g.tbuf, true));
+    if (!mapped) {
+        NOVA_ERROR("SDL_MapGPUTransferBuffer failed: %s", SDL_GetError());
+        return false;
+    }
+    SDL_memcpy(mapped, g.vertices.data(), vbytes);
+    SDL_memcpy(mapped + vbytes, g.indices.data(), ibytes);
+    SDL_UnmapGPUTransferBuffer(gfx::device(), g.tbuf);
+
+    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(g.cmd);
+    SDL_GPUTransferBufferLocation src = {g.tbuf, 0};
+    SDL_GPUBufferRegion           dst = {g.vbuf, 0, vbytes};
+    SDL_UploadToGPUBuffer(copy, &src, &dst, true);
+    src.offset = vbytes;
+    dst        = {g.ibuf, 0, ibytes};
+    SDL_UploadToGPUBuffer(copy, &src, &dst, true);
+    SDL_EndGPUCopyPass(copy);
+    return true;
+}
+
+// Selects the texture/sampler for the next geometry, starting a new batch if needed.
+void use_texture(SDL_GPUTexture* texture, SDL_GPUSampler* sampler) {
+    const u32 matrix = g.matrices.size() - 1;
+    if (!g.batches.empty()) {
+        Batch& last = g.batches.back();
+        if (last.texture == texture && last.sampler == sampler && last.matrix == matrix) return;
+        if (last.index_count == 0) {  // nothing drawn with it yet: just retarget
+            last.texture = texture;
+            last.sampler = sampler;
+            last.matrix  = matrix;
+            return;
+        }
+    }
+    g.batches.push({texture, sampler, matrix, g.indices.size(), 0});
+}
+
+bool use_white() {
+    const gfx::Texture white = gfx::white_texture();
+    SDL_GPUTexture*    tex   = gfx::detail::texture_gpu(white);
+    if (!tex) return false;
+    use_texture(tex, gfx::detail::texture_sampler(white));
+    return true;
+}
+
+void push_quad(const Vec2 p[4], const Vec2 uv[4], u32 color) {
+    const u32 base = g.vertices.size();
+    Vertex*   v    = g.vertices.push_n(4);
+    for (int i = 0; i < 4; ++i) v[i] = {p[i].x, p[i].y, uv[i].x, uv[i].y, color};
+    u32* idx = g.indices.push_n(6);
+    idx[0]   = base;
+    idx[1]   = base + 1;
+    idx[2]   = base + 2;
+    idx[3]   = base;
+    idx[4]   = base + 2;
+    idx[5]   = base + 3;
+    g.batches.back().index_count += 6;
+}
+
+void push_solid_quad(const Vec2 p[4], gfx::Color color) {
+    if (!g.in_pass || !use_white()) return;
+    const Vec2 uv[4] = {{0.5f, 0.5f}, {0.5f, 0.5f}, {0.5f, 0.5f}, {0.5f, 0.5f}};
+    push_quad(p, uv, pack_color(color));
+}
+
+void push_matrix(const Mat4& m) { g.matrices.push(m); }
+
+// The camera's view transform, without projection: world -> pixels relative to target center.
+Mat4 camera_view(const Camera2D& c) {
+    return scale({c.zoom, c.zoom}) * rotate_z(-c.rotation) * translate(-c.position);
+}
+
+}  // namespace
+
+void begin(gfx::Frame& frame, const Pass& pass) {
+    if (g.in_pass) {
+        NOVA_WARN("draw::begin called without draw::end");
+        end();
+    }
+    g.in_pass = true;
+    g.cmd     = frame.cmd;
+    g.target  = nullptr;
+
+    if (pass.target.id != 0) {
+        if (gfx::detail::texture_is_render_target(pass.target)) {
+            g.target = gfx::detail::texture_gpu(pass.target);
+            g.format = gfx::detail::kTextureFormat;
+            g.width  = gfx::texture_width(pass.target);
+            g.height = gfx::texture_height(pass.target);
+        } else {
+            NOVA_WARN("draw::begin: target is not a valid render-target texture");
+        }
+    } else {
+        g.target = frame.target;
+        g.format = gfx::detail::swapchain_format();
+        g.width  = frame.width;
+        g.height = frame.height;
+    }
+
+    g.clear       = pass.clear;
+    g.clear_color = pass.clear_color;
+    g.vertices.clear();
+    g.indices.clear();
+    g.batches.clear();
+    g.matrices.clear();
+    set_screen_space();
+}
+
+void end() {
+    if (!g.in_pass) {
+        NOVA_WARN("draw::end called without draw::begin");
+        return;
+    }
+    g.in_pass = false;
+    g.stats   = {0, g.vertices.size(), g.indices.size()};
+
+    if (!g.target || !g.cmd) return;  // nothing to draw into (e.g. minimized window)
+    if (g.vertices.empty() && !g.clear) return;
+
+    SDL_GPUGraphicsPipeline* pipeline = get_pipeline(g.format);
+    if (!pipeline) return;
+    if (!g.vertices.empty() && !upload_geometry()) return;
+
+    SDL_GPUColorTargetInfo target = {};
+    target.texture                = g.target;
+    target.load_op                = g.clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
+    target.store_op               = SDL_GPU_STOREOP_STORE;
+    target.clear_color            = {g.clear_color.r, g.clear_color.g, g.clear_color.b, g.clear_color.a};
+
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(g.cmd, &target, 1, nullptr);
+    if (!g.vertices.empty()) {
+        SDL_BindGPUGraphicsPipeline(pass, pipeline);
+        const SDL_GPUBufferBinding vertex_binding = {g.vbuf, 0};
+        SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
+        const SDL_GPUBufferBinding index_binding = {g.ibuf, 0};
+        SDL_BindGPUIndexBuffer(pass, &index_binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+
+        u32 bound_matrix = 0xFFFFFFFFu;
+        for (const Batch& b : g.batches) {
+            if (b.index_count == 0) continue;
+            if (b.matrix != bound_matrix) {
+                SDL_PushGPUVertexUniformData(g.cmd, 0, &g.matrices[b.matrix], sizeof(Mat4));
+                bound_matrix = b.matrix;
+            }
+            const SDL_GPUTextureSamplerBinding binding = {b.texture, b.sampler};
+            SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+            SDL_DrawGPUIndexedPrimitives(pass, b.index_count, 1, b.first_index, 0, 0);
+            ++g.stats.draw_calls;
+        }
+    }
+    SDL_EndGPURenderPass(pass);
+}
+
+void set_camera(const Camera2D& camera) {
+    const f32 hw = static_cast<f32>(g.width) * 0.5f;
+    const f32 hh = static_cast<f32>(g.height) * 0.5f;
+    if (hw == 0.0f || hh == 0.0f) {
+        push_matrix(Mat4::identity());
+        return;
+    }
+    push_matrix(ortho(-hw, hw, hh, -hh) * camera_view(camera));
+}
+
+void set_screen_space() {
+    if (g.width == 0 || g.height == 0) {
+        push_matrix(Mat4::identity());
+        return;
+    }
+    push_matrix(ortho(0.0f, static_cast<f32>(g.width), static_cast<f32>(g.height), 0.0f));
+}
+
+Vec2 screen_to_world(const Camera2D& camera, Vec2 screen) {
+    const Vec2 centered = screen - Vec2{static_cast<f32>(g.width) * 0.5f, static_cast<f32>(g.height) * 0.5f};
+    return transform_point(inverse_affine_2d(camera_view(camera)), centered);
+}
+
+Vec2 world_to_screen(const Camera2D& camera, Vec2 world) {
+    return transform_point(camera_view(camera), world) +
+           Vec2{static_cast<f32>(g.width) * 0.5f, static_cast<f32>(g.height) * 0.5f};
+}
+
+void sprite(const Sprite& s) {
+    if (!g.in_pass) return;
+    SDL_GPUTexture* tex = gfx::detail::texture_gpu(s.texture);
+    if (!tex) return;  // invalid or destroyed texture: draw nothing
+
+    const f32 tw  = static_cast<f32>(gfx::texture_width(s.texture));
+    const f32 th  = static_cast<f32>(gfx::texture_height(s.texture));
+    Rect      src = s.source;
+    if (src.w == 0.0f || src.h == 0.0f) src = {0.0f, 0.0f, tw, th};
+    Vec2 size = s.size;
+    if (size.x == 0.0f && size.y == 0.0f) size = {src.w, src.h};
+
+    f32 u0 = src.x / tw, v0 = src.y / th;
+    f32 u1 = (src.x + src.w) / tw, v1 = (src.y + src.h) / th;
+    if (s.flip_x) {
+        const f32 t = u0;
+        u0          = u1;
+        u1          = t;
+    }
+    if (s.flip_y) {
+        const f32 t = v0;
+        v0          = v1;
+        v1          = t;
+    }
+
+    const f32 ox = -s.origin.x * size.x;
+    const f32 oy = -s.origin.y * size.y;
+    Vec2      p[4] = {{ox, oy}, {ox + size.x, oy}, {ox + size.x, oy + size.y}, {ox, oy + size.y}};
+    if (s.rotation != 0.0f) {
+        const f32 c = SDL_cosf(s.rotation);
+        const f32 sn = SDL_sinf(s.rotation);
+        for (Vec2& q : p) q = {q.x * c - q.y * sn, q.x * sn + q.y * c};
+    }
+    for (Vec2& q : p) q += s.position;
+
+    const Vec2 uv[4] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
+    use_texture(tex, gfx::detail::texture_sampler(s.texture));
+    push_quad(p, uv, pack_color(s.color));
+}
+
+void texture(gfx::Texture texture, Vec2 position, gfx::Color tint) {
+    Sprite s;
+    s.texture  = texture;
+    s.position = position;
+    s.color    = tint;
+    sprite(s);
+}
+
+void rect(Rect r, gfx::Color color) {
+    const Vec2 p[4] = {{r.x, r.y}, {r.x + r.w, r.y}, {r.x + r.w, r.y + r.h}, {r.x, r.y + r.h}};
+    push_solid_quad(p, color);
+}
+
+void rect_outline(Rect r, f32 t, gfx::Color color) {
+    rect({r.x, r.y, r.w, t}, color);                      // top
+    rect({r.x, r.y + r.h - t, r.w, t}, color);            // bottom
+    rect({r.x, r.y + t, t, r.h - 2.0f * t}, color);       // left
+    rect({r.x + r.w - t, r.y + t, t, r.h - 2.0f * t}, color);  // right
+}
+
+void line(Vec2 a, Vec2 b, f32 thickness, gfx::Color color) {
+    const Vec2 d   = b - a;
+    const f32  len = length(d);
+    if (len <= 0.0f) return;
+    const Vec2 n    = Vec2{-d.y, d.x} * (thickness * 0.5f / len);
+    const Vec2 p[4] = {a + n, b + n, b - n, a - n};
+    push_solid_quad(p, color);
+}
+
+void circle(Vec2 center, f32 radius, gfx::Color color, i32 segments) {
+    if (!g.in_pass || radius <= 0.0f || !use_white()) return;
+    if (segments < 3) segments = 3;
+    if (segments > 256) segments = 256;
+    const u32 n     = static_cast<u32>(segments);
+    const u32 rgba  = pack_color(color);
+    const u32 base  = g.vertices.size();
+    Vertex*   v     = g.vertices.push_n(n + 1);
+    v[0]            = {center.x, center.y, 0.5f, 0.5f, rgba};
+    for (u32 i = 0; i < n; ++i) {
+        const f32 angle = 2.0f * kPi * static_cast<f32>(i) / static_cast<f32>(n);
+        v[i + 1] = {center.x + SDL_cosf(angle) * radius, center.y + SDL_sinf(angle) * radius, 0.5f, 0.5f, rgba};
+    }
+    u32* idx = g.indices.push_n(n * 3);
+    for (u32 i = 0; i < n; ++i) {
+        idx[i * 3 + 0] = base;
+        idx[i * 3 + 1] = base + 1 + i;
+        idx[i * 3 + 2] = base + 1 + (i + 1) % n;
+    }
+    g.batches.back().index_count += n * 3;
+}
+
+void triangle(Vec2 a, Vec2 b, Vec2 c, gfx::Color color) {
+    if (!g.in_pass || !use_white()) return;
+    const u32 rgba = pack_color(color);
+    const u32 base = g.vertices.size();
+    Vertex*   v    = g.vertices.push_n(3);
+    v[0]           = {a.x, a.y, 0.5f, 0.5f, rgba};
+    v[1]           = {b.x, b.y, 0.5f, 0.5f, rgba};
+    v[2]           = {c.x, c.y, 0.5f, 0.5f, rgba};
+    u32* idx       = g.indices.push_n(3);
+    idx[0]         = base;
+    idx[1]         = base + 1;
+    idx[2]         = base + 2;
+    g.batches.back().index_count += 3;
+}
+
+Stats last_stats() { return g.stats; }
+
+namespace detail {
+
+bool init() {
+    g.vs = gfx::create_shader(nova_shaders::sprite_vert);
+    g.fs = gfx::create_shader(nova_shaders::sprite_frag);
+    return g.vs && g.fs;
+}
+
+void shutdown() {
+    SDL_GPUDevice* dev = gfx::device();
+    for (i32 i = 0; i < g.pipeline_count; ++i) SDL_ReleaseGPUGraphicsPipeline(dev, g.pipelines[i].pipeline);
+    if (g.vs) SDL_ReleaseGPUShader(dev, g.vs);
+    if (g.fs) SDL_ReleaseGPUShader(dev, g.fs);
+    if (g.vbuf) SDL_ReleaseGPUBuffer(dev, g.vbuf);
+    if (g.ibuf) SDL_ReleaseGPUBuffer(dev, g.ibuf);
+    if (g.tbuf) SDL_ReleaseGPUTransferBuffer(dev, g.tbuf);
+    g = State();  // frees the CPU arrays too
+}
+
+}  // namespace detail
+}  // namespace nova::draw

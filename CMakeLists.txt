@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.26)
 
 project(NovaEngine VERSION 0.1.0 LANGUAGES C CXX)
 
@@ -12,13 +12,20 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 
 option(NOVA_BUILD_GAMES "Build the games under games/" ON)
+option(NOVA_BUILD_TESTS "Build the engine tests under tests/" ON)
 
 include(NovaOptions)       # compiler flags shared by engine + games (no exceptions / RTTI)
 include(NovaDependencies)  # SDL3 and other third-party code
+include(NovaShaders)       # nova_add_shaders() + the shader compiler host tool
 include(NovaGame)          # nova_add_game()
 
 add_subdirectory(engine)
 
 if(NOVA_BUILD_GAMES)
     add_subdirectory(games/sandbox)
+endif()
+
+if(NOVA_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
 endif()

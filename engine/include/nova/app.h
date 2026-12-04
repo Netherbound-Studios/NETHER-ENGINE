@@ -33,7 +33,7 @@ struct AppConfig {
     bool (*init)(void* user)                         = nullptr;  // return false to abort startup
     void (*update)(void* user, f32 dt)               = nullptr;  // dt in seconds
     void (*render)(void* user, gfx::Frame& frame)    = nullptr;
-    void (*event)(void* user, const SDL_Event& e)    = nullptr;  // raw SDL events, until nova::input exists
+    void (*event)(void* user, const SDL_Event& e)    = nullptr;  // raw SDL events (prefer nova::input)
     void (*shutdown)(void* user)                     = nullptr;
 };
 

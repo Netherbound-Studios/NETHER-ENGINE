@@ -1,0 +1,304 @@
+// Rendering tests: draw into offscreen textures on the real GPU, read the
+// pixels back and check them. Needs a GPU; exits with 77 (skipped) without one.
+
+#include "gfx/gfx_internal.h"
+#include "test.h"
+
+#include <nova/nova.h>
+
+#include <SDL3/SDL.h>
+
+#if defined(_MSC_VER)
+    #pragma warning(push, 0)
+#endif
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STBI_WRITE_NO_STDIO
+#include <stb_image_write.h>
+#if defined(_MSC_VER)
+    #pragma warning(pop)
+#endif
+
+using namespace nova;
+
+namespace {
+
+constexpr u32 kSize = 64;
+
+struct Pixel {
+    u8 r, g, b, a;
+};
+
+gfx::Texture make_target() {
+    gfx::TextureDesc desc;
+    desc.width         = kSize;
+    desc.height        = kSize;
+    desc.render_target = true;
+    return gfx::create_texture(desc);
+}
+
+// Renders `body` into `target` (cleared to `clear`) and reads the result back.
+template <typename Body>
+void render(gfx::Texture target, gfx::Color clear, Body body, Array<u8>& pixels) {
+    gfx::Frame frame = gfx::begin_offscreen_frame();
+    draw::Pass pass;
+    pass.target      = target;
+    pass.clear       = true;
+    pass.clear_color = clear;
+    draw::begin(frame, pass);
+    body();
+    draw::end();
+    gfx::end_offscreen_frame(frame, /*wait=*/true);
+    gfx::download_texture(target, pixels);
+}
+
+Pixel at(const Array<u8>& pixels, u32 x, u32 y) {
+    const u8* p = pixels.data() + (y * kSize + x) * 4;
+    return {p[0], p[1], p[2], p[3]};
+}
+
+bool near(Pixel p, u8 r, u8 g, u8 b, int tolerance = 2) {
+    auto close = [&](u8 a, u8 e) { return a >= e - tolerance && a <= e + tolerance; };
+    return close(p.r, r) && close(p.g, g) && close(p.b, b);
+}
+
+// 2x2 texture: red, green / blue, white.
+gfx::Texture make_quad_texture() {
+    const u8 px[16] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255};
+    gfx::TextureDesc desc;
+    desc.width  = 2;
+    desc.height = 2;
+    desc.filter = gfx::Filter::Nearest;
+    desc.pixels = px;
+    return gfx::create_texture(desc);
+}
+
+gfx::Texture g_target;
+
+}  // namespace
+
+NOVA_TEST(clear_fills_target) {
+    Array<u8> px;
+    render(g_target, gfx::kRed, [] {}, px);
+    CHECK(px.size() == kSize * kSize * 4);
+    CHECK(near(at(px, 0, 0), 255, 0, 0));
+    CHECK(near(at(px, 63, 63), 255, 0, 0));
+}
+
+NOVA_TEST(screen_space_origin_is_top_left_y_down) {
+    Array<u8> px;
+    render(g_target, gfx::kBlack, [] {
+        draw::rect({0, 0, 16, 16}, gfx::kGreen);    // top-left
+        draw::rect({48, 48, 16, 16}, gfx::kBlue);   // bottom-right
+    }, px);
+    CHECK(near(at(px, 4, 4), 0, 255, 0));
+    CHECK(near(at(px, 60, 60), 0, 0, 255));
+    CHECK(near(at(px, 60, 4), 0, 0, 0));   // top-right untouched
+    CHECK(near(at(px, 4, 60), 0, 0, 0));   // bottom-left untouched
+    CHECK(near(at(px, 16, 16), 0, 0, 0));  // rect edge is exclusive
+}
+
+NOVA_TEST(alpha_blending) {
+    Array<u8> px;
+    render(g_target, gfx::kBlack, [] { draw::rect({0, 0, 64, 64}, {1.0f, 0.0f, 0.0f, 0.5f}); }, px);
+    CHECK(near(at(px, 10, 10), 128, 0, 0));
+}
+
+NOVA_TEST(sprite_texels_and_flip) {
+    const gfx::Texture tex = make_quad_texture();
+    Array<u8>          px;
+    render(g_target, gfx::kBlack, [&] {
+        draw::Sprite s;
+        s.texture = tex;
+        s.size    = {32, 32};  // nearest filter: each texel becomes a 16x16 block
+        draw::sprite(s);
+        s.position = {32, 32};
+        s.flip_x   = true;
+        draw::sprite(s);
+    }, px);
+    // Unflipped at (0,0): red | green / blue | white
+    CHECK(near(at(px, 4, 4), 255, 0, 0));
+    CHECK(near(at(px, 20, 4), 0, 255, 0));
+    CHECK(near(at(px, 4, 20), 0, 0, 255));
+    CHECK(near(at(px, 20, 20), 255, 255, 255));
+    // flip_x at (32,32): green | red / white | blue
+    CHECK(near(at(px, 36, 36), 0, 255, 0));
+    CHECK(near(at(px, 52, 36), 255, 0, 0));
+    CHECK(near(at(px, 36, 52), 255, 255, 255));
+    CHECK(near(at(px, 52, 52), 0, 0, 255));
+    gfx::destroy_texture(tex);
+}
+
+NOVA_TEST(sprite_tint_and_source_rect) {
+    const gfx::Texture tex = make_quad_texture();
+    Array<u8>          px;
+    render(g_target, gfx::kBlack, [&] {
+        draw::Sprite s;
+        s.texture = tex;
+        s.source  = {1, 1, 1, 1};  // just the white texel
+        s.size    = {16, 16};
+        s.color   = {1.0f, 0.5f, 0.0f, 1.0f};
+        draw::sprite(s);
+    }, px);
+    CHECK(near(at(px, 8, 8), 255, 128, 0));
+    CHECK(near(at(px, 20, 8), 0, 0, 0));
+    gfx::destroy_texture(tex);
+}
+
+NOVA_TEST(sprite_rotation_and_origin) {
+    Array<u8> px;
+    render(g_target, gfx::kBlack, [] {
+        draw::Sprite s;
+        s.texture  = gfx::white_texture();
+        s.position = {32, 32};
+        s.size     = {40, 4};       // a horizontal bar...
+        s.origin   = {0.5f, 0.5f};  // ...centered on (32,32)...
+        s.rotation = kPi * 0.5f;    // ...rotated to vertical
+        draw::sprite(s);
+    }, px);
+    CHECK(near(at(px, 32, 15), 255, 255, 255));  // inside the now-vertical bar
+    CHECK(near(at(px, 32, 48), 255, 255, 255));
+    CHECK(near(at(px, 15, 32), 0, 0, 0));        // where the horizontal bar would have been
+}
+
+NOVA_TEST(camera_centers_and_zooms) {
+    Array<u8> px;
+    render(g_target, gfx::kBlack, [] {
+        draw::Camera2D cam;
+        cam.position = {100, 100};  // world (100,100) at the center of the target
+        cam.zoom     = 2.0f;
+        draw::set_camera(cam);
+        draw::rect({100, 100, 8, 8}, gfx::kGreen);  // 16x16 on screen, from the center
+        draw::set_screen_space();
+        draw::rect({0, 0, 4, 4}, gfx::kBlue);  // back to pixels
+    }, px);
+    CHECK(near(at(px, 33, 33), 0, 255, 0));
+    CHECK(near(at(px, 46, 46), 0, 255, 0));
+    CHECK(near(at(px, 49, 49), 0, 0, 0));
+    CHECK(near(at(px, 30, 30), 0, 0, 0));
+    CHECK(near(at(px, 1, 1), 0, 0, 255));
+}
+
+NOVA_TEST(screen_world_round_trip) {
+    Array<u8>      px;
+    draw::Camera2D cam;
+    cam.position = {10, -20};
+    cam.zoom     = 3.0f;
+    cam.rotation = 0.7f;
+    Vec2 world, back;
+    render(g_target, gfx::kBlack, [&] {
+        world = draw::screen_to_world(cam, {12, 40});
+        back  = draw::world_to_screen(cam, world);
+    }, px);
+    CHECK(SDL_fabsf(back.x - 12.0f) < 0.01f && SDL_fabsf(back.y - 40.0f) < 0.01f);
+    CHECK(SDL_fabsf(draw::world_to_screen(cam, cam.position).x - 32.0f) < 0.01f);
+}
+
+NOVA_TEST(shapes) {
+    Array<u8> px;
+    render(g_target, gfx::kBlack, [] {
+        draw::circle({16, 16}, 10, gfx::kRed);
+        draw::line({40, 8}, {60, 8}, 4, gfx::kGreen);
+        draw::triangle({40, 40}, {60, 40}, {40, 60}, gfx::kBlue);
+        draw::rect_outline({2, 40, 20, 20}, 2, gfx::kWhite);
+    }, px);
+    CHECK(near(at(px, 16, 16), 255, 0, 0));
+    CHECK(near(at(px, 16, 4), 0, 0, 0));      // outside the circle
+    CHECK(near(at(px, 50, 8), 0, 255, 0));
+    CHECK(near(at(px, 50, 12), 0, 0, 0));
+    CHECK(near(at(px, 44, 44), 0, 0, 255));
+    CHECK(near(at(px, 58, 58), 0, 0, 0));     // other half of the square
+    CHECK(near(at(px, 3, 50), 255, 255, 255));  // outline edge
+    CHECK(near(at(px, 12, 50), 0, 0, 0));       // outline interior
+}
+
+NOVA_TEST(batching_merges_draw_calls) {
+    const gfx::Texture a = make_quad_texture();
+    const gfx::Texture b = make_quad_texture();
+    Array<u8>          px;
+
+    render(g_target, gfx::kBlack, [] {
+        for (int i = 0; i < 200; ++i) draw::rect({static_cast<f32>(i % 64), 0, 1, 1}, gfx::kWhite);
+    }, px);
+    CHECK(draw::last_stats().draw_calls == 1);
+    CHECK(draw::last_stats().vertices == 800);
+
+    render(g_target, gfx::kBlack, [&] {
+        draw::texture(a, {0, 0});
+        draw::texture(a, {4, 0});
+        draw::texture(b, {8, 0});
+        draw::texture(a, {12, 0});
+    }, px);
+    CHECK(draw::last_stats().draw_calls == 3);  // a,a | b | a
+
+    gfx::destroy_texture(a);
+    gfx::destroy_texture(b);
+}
+
+NOVA_TEST(png_decode_round_trip) {
+    // Encode a 3x2 image to PNG in memory, decode it through the engine, read it back.
+    const u8 src[3 * 2 * 4] = {
+        255, 0,   0,   255, 0,   255, 0,   255, 0,   0,   255, 255,
+        10,  20,  30,  255, 200, 100, 50,  255, 255, 255, 255, 128,
+    };
+    struct Buf {
+        Array<u8> bytes;
+    } png;
+    auto write = [](void* ctx, void* data, int size) {
+        auto* out = static_cast<Buf*>(ctx);
+        u8*   dst = out->bytes.push_n(static_cast<u32>(size));
+        SDL_memcpy(dst, data, static_cast<usize>(size));
+    };
+    CHECK(stbi_write_png_to_func(write, &png, 3, 2, 4, src, 3 * 4) != 0);
+
+    const gfx::Texture tex = gfx::load_texture_from_memory(png.bytes.data(), png.bytes.size());
+    CHECK(gfx::texture_valid(tex));
+    CHECK(gfx::texture_width(tex) == 3 && gfx::texture_height(tex) == 2);
+
+    Array<u8> back;
+    CHECK(gfx::download_texture(tex, back));
+    CHECK(back.size() == sizeof(src) && SDL_memcmp(back.data(), src, sizeof(src)) == 0);
+    gfx::destroy_texture(tex);
+
+    CHECK(gfx::load_texture_from_memory("not an image", 12).id == 0);
+}
+
+NOVA_TEST(stale_handles_are_rejected) {
+    const gfx::Texture first = make_quad_texture();
+    CHECK(gfx::texture_valid(first));
+    gfx::destroy_texture(first);
+    CHECK(!gfx::texture_valid(first));
+    const gfx::Texture second = make_quad_texture();  // reuses the slot
+    CHECK(gfx::texture_valid(second));
+    CHECK(!gfx::texture_valid(first));  // old handle still invalid: generation changed
+    CHECK(first != second);
+    gfx::destroy_texture(first);        // no-op, must not destroy `second`
+    CHECK(gfx::texture_valid(second));
+    gfx::destroy_texture(second);
+    gfx::destroy_texture(gfx::white_texture());  // engine-owned: ignored
+    CHECK(gfx::texture_valid(gfx::white_texture()));
+
+    // Drawing with an invalid texture draws nothing and doesn't crash.
+    Array<u8> px;
+    render(g_target, gfx::kBlack, [&] { draw::texture(first, {0, 0}); }, px);
+    CHECK(near(at(px, 0, 0), 0, 0, 0));
+}
+
+int main(int, char**) {
+    if (!SDL_Init(SDL_INIT_VIDEO) || !gfx::detail::init(nullptr, false)) {
+        printf("render_test: no GPU available (%s), skipping\n", SDL_GetError());
+        SDL_Quit();
+        return 77;
+    }
+    g_target = make_target();
+
+    const int result = nova_test::run_all();
+
+    gfx::destroy_texture(g_target);
+    gfx::detail::shutdown();
+    SDL_Quit();
+    if (mem::live_allocations() != 0) {
+        printf("render_test: %lld allocation(s) leaked\n", static_cast<long long>(mem::live_allocations()));
+        return 1;
+    }
+    return result;
+}

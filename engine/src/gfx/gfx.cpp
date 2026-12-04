@@ -1,8 +1,7 @@
 #include "gfx_internal.h"
 
 #include "nova/core/log.h"
-
-#include <SDL3/SDL_gpu.h>
+#include "nova/gfx/shader.h"
 
 namespace nova::gfx {
 namespace {
@@ -23,6 +22,16 @@ SDL_GPUPresentMode pick_present_mode(bool vsync) {
     return SDL_GPU_PRESENTMODE_VSYNC;
 }
 
+// Shader formats this build can supply (see cmake/NovaShaders.cmake). MSL for
+// Metal will be added with an SPIR-V -> MSL step when Apple targets matter.
+SDL_GPUShaderFormat supported_shader_formats() {
+    SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV;
+#if NOVA_SHADERS_DXIL
+    formats |= SDL_GPU_SHADERFORMAT_DXIL;
+#endif
+    return formats;
+}
+
 }  // namespace
 
 SDL_GPUDevice* device() { return g_device; }
@@ -34,13 +43,68 @@ void clear(Frame& frame, Color color) {
         return;
     }
     SDL_GPUColorTargetInfo target = {};
-    target.texture     = frame.target;
-    target.clear_color = {color.r, color.g, color.b, color.a};
-    target.load_op     = SDL_GPU_LOADOP_CLEAR;
-    target.store_op    = SDL_GPU_STOREOP_STORE;
+    target.texture                = frame.target;
+    target.clear_color            = {color.r, color.g, color.b, color.a};
+    target.load_op                = SDL_GPU_LOADOP_CLEAR;
+    target.store_op               = SDL_GPU_STOREOP_STORE;
 
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(frame.cmd, &target, 1, nullptr);
     SDL_EndGPURenderPass(pass);
+}
+
+Frame begin_offscreen_frame() {
+    Frame frame;
+    frame.cmd = SDL_AcquireGPUCommandBuffer(g_device);
+    if (!frame.cmd) {
+        NOVA_ERROR("SDL_AcquireGPUCommandBuffer failed: %s", SDL_GetError());
+    }
+    return frame;
+}
+
+void end_offscreen_frame(Frame& frame, bool wait) {
+    if (!frame.cmd) {
+        return;
+    }
+    if (wait) {
+        SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(frame.cmd);
+        if (fence) {
+            SDL_WaitForGPUFences(g_device, true, &fence, 1);
+            SDL_ReleaseGPUFence(g_device, fence);
+        }
+    } else {
+        SDL_SubmitGPUCommandBuffer(frame.cmd);
+    }
+    frame = {};
+}
+
+SDL_GPUShader* create_shader(const ShaderCode& code) {
+    const SDL_GPUShaderFormat available = SDL_GetGPUShaderFormats(g_device);
+
+    SDL_GPUShaderCreateInfo info = {};
+    if ((available & SDL_GPU_SHADERFORMAT_DXIL) && code.dxil) {
+        info.format    = SDL_GPU_SHADERFORMAT_DXIL;
+        info.code      = code.dxil;
+        info.code_size = code.dxil_size;
+    } else if ((available & SDL_GPU_SHADERFORMAT_SPIRV) && code.spirv) {
+        info.format    = SDL_GPU_SHADERFORMAT_SPIRV;
+        info.code      = code.spirv;
+        info.code_size = code.spirv_size;
+    } else {
+        NOVA_ERROR("create_shader: no shader code for backend %s", backend_name());
+        return nullptr;
+    }
+    info.entrypoint           = code.entry;
+    info.stage                = code.stage == ShaderStage::Vertex ? SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPU_SHADERSTAGE_FRAGMENT;
+    info.num_samplers         = code.num_samplers;
+    info.num_storage_textures = code.num_storage_textures;
+    info.num_storage_buffers  = code.num_storage_buffers;
+    info.num_uniform_buffers  = code.num_uniform_buffers;
+
+    SDL_GPUShader* shader = SDL_CreateGPUShader(g_device, &info);
+    if (!shader) {
+        NOVA_ERROR("SDL_CreateGPUShader failed: %s", SDL_GetError());
+    }
+    return shader;
 }
 
 namespace detail {
@@ -51,29 +115,32 @@ bool init(SDL_Window* window, bool vsync) {
 #else
     const bool debug_mode = false;
 #endif
-    // Shader formats we will ship: SPIR-V (Vulkan), DXIL (D3D12), MSL (Metal).
-    const SDL_GPUShaderFormat formats =
-        SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL;
-
-    g_device = SDL_CreateGPUDevice(formats, debug_mode, nullptr);
+    g_device = SDL_CreateGPUDevice(supported_shader_formats(), debug_mode, nullptr);
     if (!g_device) {
         NOVA_ERROR("SDL_CreateGPUDevice failed: %s", SDL_GetError());
         return false;
     }
-    if (!SDL_ClaimWindowForGPUDevice(g_device, window)) {
-        NOVA_ERROR("SDL_ClaimWindowForGPUDevice failed: %s", SDL_GetError());
-        SDL_DestroyGPUDevice(g_device);
-        g_device = nullptr;
-        return false;
-    }
-    g_window = window;
 
-    if (!SDL_SetGPUSwapchainParameters(g_device, g_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
-                                       pick_present_mode(vsync))) {
-        NOVA_WARN("SDL_SetGPUSwapchainParameters failed: %s", SDL_GetError());
+    if (window) {
+        if (!SDL_ClaimWindowForGPUDevice(g_device, window)) {
+            NOVA_ERROR("SDL_ClaimWindowForGPUDevice failed: %s", SDL_GetError());
+            SDL_DestroyGPUDevice(g_device);
+            g_device = nullptr;
+            return false;
+        }
+        g_window = window;
+        if (!SDL_SetGPUSwapchainParameters(g_device, g_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
+                                           pick_present_mode(vsync))) {
+            NOVA_WARN("SDL_SetGPUSwapchainParameters failed: %s", SDL_GetError());
+        }
     }
 
     NOVA_INFO("GPU backend: %s%s", backend_name(), debug_mode ? " (debug)" : "");
+
+    if (!textures_init() || !draw::detail::init()) {
+        shutdown();
+        return false;
+    }
     return true;
 }
 
@@ -82,6 +149,8 @@ void shutdown() {
         return;
     }
     SDL_WaitForGPUIdle(g_device);
+    draw::detail::shutdown();
+    textures_shutdown();
     if (g_window) {
         SDL_ReleaseWindowFromGPUDevice(g_device, g_window);
         g_window = nullptr;
@@ -91,7 +160,7 @@ void shutdown() {
 }
 
 bool begin_frame(Frame& frame) {
-    frame = {};
+    frame     = {};
     frame.cmd = SDL_AcquireGPUCommandBuffer(g_device);
     if (!frame.cmd) {
         NOVA_ERROR("SDL_AcquireGPUCommandBuffer failed: %s", SDL_GetError());
@@ -112,6 +181,10 @@ void end_frame(Frame& frame) {
         SDL_SubmitGPUCommandBuffer(frame.cmd);
     }
     frame = {};
+}
+
+SDL_GPUTextureFormat swapchain_format() {
+    return g_window ? SDL_GetGPUSwapchainTextureFormat(g_device, g_window) : SDL_GPU_TEXTUREFORMAT_INVALID;
 }
 
 }  // namespace detail

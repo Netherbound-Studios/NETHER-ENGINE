@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "cmakeMinimumRequired": { "major": 3, "minor": 26, "patch": 0 },
   "configurePresets": [
     {
       "name": "base",
@@ -32,5 +32,9 @@
     { "name": "vs-release",    "configurePreset": "vs2022", "configuration": "Release" },
     { "name": "ninja-debug",   "configurePreset": "ninja",  "configuration": "Debug" },
     { "name": "ninja-release", "configurePreset": "ninja",  "configuration": "Release" }
+  ],
+  "testPresets": [
+    { "name": "vs-debug",    "configurePreset": "vs2022", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "ninja-debug", "configurePreset": "ninja",  "configuration": "Debug", "output": { "outputOnFailure": true } }
   ]
 }
