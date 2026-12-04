@@ -1,0 +1,17 @@
+#pragma once
+
+// Bridge between SDL's main callbacks (src/entry/main.cpp, compiled into each
+// game) and the engine's app layer.
+
+#include "nova/app.h"
+
+#include <SDL3/SDL_init.h>
+
+namespace nova::detail {
+
+bool          app_init(const AppConfig& config);
+SDL_AppResult app_iterate();
+SDL_AppResult app_event(const SDL_Event& event);
+void          app_quit(SDL_AppResult result);
+
+}  // namespace nova::detail

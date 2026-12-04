@@ -1,0 +1,36 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "vs2022",
+      "displayName": "Visual Studio 2022 (x64)",
+      "description": "Works from any shell; generates a .sln in build/vs2022.",
+      "inherits": "base",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "ninja",
+      "displayName": "Ninja Multi-Config",
+      "description": "Fast builds + compile_commands.json for clangd. On Windows run from a VS Developer shell.",
+      "inherits": "base",
+      "generator": "Ninja Multi-Config",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "vs-debug",      "configurePreset": "vs2022", "configuration": "Debug" },
+    { "name": "vs-release",    "configurePreset": "vs2022", "configuration": "Release" },
+    { "name": "ninja-debug",   "configurePreset": "ninja",  "configuration": "Debug" },
+    { "name": "ninja-release", "configurePreset": "ninja",  "configuration": "Release" }
+  ]
+}
