@@ -36,5 +36,6 @@ target_compile_definitions(fs_test PRIVATE NOVA_TEST_TMP_DIR="${CMAKE_CURRENT_BI
 # doesn't exist (left out; the script checks it is nil).
 nova_add_extension(sample SOURCES ext_game/sample_ext.cpp)
 nova_add_extension(nowhere SOURCES ext_game/nowhere_ext.cpp PLATFORMS NoSuchSystem)
-nova_add_lua_game(ext_game FOLDER ext_game/game EXTENSIONS sample nowhere)
+# EXTENSIONS before other keywords on purpose: the list must stop at PRODUCT.
+nova_add_lua_game(ext_game FOLDER ext_game/game EXTENSIONS sample nowhere PRODUCT "Ext Game")
 add_test(NAME ext_game COMMAND ext_game ${CMAKE_CURRENT_SOURCE_DIR}/ext_game/game --frames 30)
