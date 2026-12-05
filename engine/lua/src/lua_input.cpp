@@ -164,6 +164,28 @@ int l_mouse_wheel(lua_State* L) {
     return 1;
 }
 
+// ---- text input ----
+
+int l_start_text_input(lua_State*) {
+    input::start_text_input();
+    return 0;
+}
+
+int l_stop_text_input(lua_State*) {
+    input::stop_text_input();
+    return 0;
+}
+
+int l_text_input_active(lua_State* L) {
+    lua_pushboolean(L, input::text_input_active());
+    return 1;
+}
+
+int l_text_typed(lua_State* L) {
+    lua_pushstring(L, input::text_typed());
+    return 1;
+}
+
 // ---- gamepads ----
 
 int l_gamepad_count(lua_State* L) {
@@ -335,6 +357,10 @@ void open_input(lua_State* L) {
         {"mouse_position", l_mouse_position},
         {"mouse_delta", l_mouse_delta},
         {"mouse_wheel", l_mouse_wheel},
+        {"start_text_input", l_start_text_input},
+        {"stop_text_input", l_stop_text_input},
+        {"text_input_active", l_text_input_active},
+        {"text_typed", l_text_typed},
         {"gamepad_count", l_gamepad_count},
         {"gamepad_connected", l_gamepad_connected},
         {"gamepad_name", l_gamepad_name},

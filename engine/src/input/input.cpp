@@ -1,9 +1,11 @@
 #include "input_internal.h"
 
+#include "nova/app.h"
 #include "nova/core/log.h"
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_keyboard.h>
 
 namespace nova::input {
 namespace {
@@ -76,6 +78,28 @@ struct DeviceState {
     Device                                          last_device    = Device::KeyboardMouse;
     i32                                             last_pad       = -1;
 };
+
+// Text typed this frame and since the last tick. Whole SDL text events only, so a
+// full buffer never cuts a UTF-8 character in half.
+struct TypedText {
+    char  chars[256] = {};
+    usize length     = 0;
+
+    void append(const char* s) {
+        const usize n = SDL_strlen(s);
+        if (length + n >= sizeof(chars)) return;  // a frame's worth of typing never gets here
+        SDL_memcpy(chars + length, s, n + 1);
+        length += n;
+    }
+    void clear() {
+        chars[0] = '\0';
+        length   = 0;
+    }
+};
+
+TypedText g_text_frame;
+TypedText g_text_tick;
+bool      g_text_active = false;
 
 DeviceState g;
 
@@ -304,6 +328,23 @@ bool key_repeated(Key key) { return g.keys.is_repeated(static_cast<usize>(key));
 
 // ---- Mouse ----
 
+void start_text_input() {
+    if (g_text_active) return;
+    g_text_active = true;
+    if (SDL_Window* w = nova::window()) SDL_StartTextInput(w);
+}
+
+void stop_text_input() {
+    if (!g_text_active) return;
+    g_text_active = false;
+    if (SDL_Window* w = nova::window()) SDL_StopTextInput(w);
+    g_text_frame.clear();
+    g_text_tick.clear();
+}
+
+bool        text_input_active() { return g_text_active; }
+const char* text_typed() { return g_in_tick ? g_text_tick.chars : g_text_frame.chars; }
+
 bool mouse_down(MouseButton button) { return g.mouse.is_down(static_cast<usize>(button)); }
 bool mouse_pressed(MouseButton button) { return g.mouse.is_pressed(static_cast<usize>(button)); }
 bool mouse_released(MouseButton button) { return g.mouse.is_released(static_cast<usize>(button)); }
@@ -502,6 +543,12 @@ void handle_event(const SDL_Event& e) {
         case SDL_EVENT_MOUSE_WHEEL:
             g.wheel += e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
             break;
+        case SDL_EVENT_TEXT_INPUT:
+            if (g_text_active && e.text.text) {
+                g_text_frame.append(e.text.text);
+                g_text_tick.append(e.text.text);
+            }
+            break;
 
         // SDL also sends GAMEPAD_ADDED at startup for pads that are already plugged in.
         case SDL_EVENT_GAMEPAD_ADDED:
@@ -543,6 +590,7 @@ void begin_tick() { g_in_tick = true; }
 
 void end_tick() {
     g_in_tick = false;
+    g_text_tick.clear();
     g.keys.clear_tick_edges();
     g.mouse.clear_tick_edges();
     for (Pad& p : g.pads) p.buttons.clear_tick_edges();
@@ -559,12 +607,14 @@ void end_frame() {
     }
     g.mouse_delta = {};
     g.wheel       = 0.0f;
+    g_text_frame.clear();
 }
 
 void shutdown() {
     for (Pad& p : g.pads) {
         if (p.handle) SDL_CloseGamepad(p.handle);
     }
+    stop_text_input();
     g              = {};
     g_action_count = 0;
     g_in_tick      = false;

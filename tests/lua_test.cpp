@@ -279,7 +279,11 @@ NOVA_TEST(fs_reads_game_files) {
     CHECK(lua::init());
     CHECK(lua::run_string("has = nova.fs.exists('conf.luau')\n"
                           "text = nova.fs.read('conf.luau')\n"
-                          "none = nova.fs.read('nope.txt') == nil and not nova.fs.exists('nope.txt')"));
+                          "none = nova.fs.read('nope.txt') == nil and not nova.fs.exists('nope.txt')\n"
+                          "listed = table.concat(nova.fs.list('gfx'), ',') == 'ship.png'\n"
+                          "      and table.find(nova.fs.list(), 'gfx/') ~= nil\n"
+                          "      and table.find(nova.fs.list(), 'main.luau') ~= nil\n"
+                          "      and #nova.fs.list('nope') == 0"));
     lua_State* L = lua::state();
     lua_getglobal(L, "has");
     CHECK(lua_toboolean(L, -1));
@@ -287,7 +291,9 @@ NOVA_TEST(fs_reads_game_files) {
     CHECK(lua_isstring(L, -1) && SDL_strstr(lua_tostring(L, -1), "return") != nullptr);
     lua_getglobal(L, "none");
     CHECK(lua_toboolean(L, -1));
-    lua_pop(L, 3);
+    lua_getglobal(L, "listed");
+    CHECK(lua_toboolean(L, -1));
+    lua_pop(L, 4);
     lua::shutdown();
 }
 

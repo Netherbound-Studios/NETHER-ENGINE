@@ -15,6 +15,7 @@ namespace {
 
 // Bindings can longjmp: buffers with destructors live here, not on their stacks.
 Array<u8> g_scratch;
+Array<char> g_list;
 char      g_dev_root[1024] = {};
 
 // Accepts a string or a buffer; returns its bytes.
@@ -165,6 +166,21 @@ int l_fs_read(lua_State* L) {
     return 1;
 }
 
+// list(folder?) -> { names }: sorted, subfolders end with "/"
+int l_fs_list(lua_State* L) {
+    const char* folder = luaL_optstring(L, 1, "");
+    g_list.clear();
+    const u32 n = fs::list_assets(folder, g_list);
+    lua_createtable(L, static_cast<int>(n), 0);
+    const char* p = g_list.data();
+    for (u32 i = 0; i < n; ++i) {
+        lua_pushstring(L, p);
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+        p += SDL_strlen(p) + 1;
+    }
+    return 1;
+}
+
 // getenv(name) -> string or nil. Dev only (always nil in shipped games): for
 // switches like "start in this scene" or "fixed seed" while developing.
 int l_dev_getenv(lua_State* L) {
@@ -231,6 +247,7 @@ void open_system(lua_State* L) {
     static const Function kFs[] = {
         {"exists", l_fs_exists},
         {"read", l_fs_read},
+        {"list", l_fs_list},
         {nullptr, nullptr},
     };
     add_table(L, "fs", kFs);
@@ -238,7 +255,10 @@ void open_system(lua_State* L) {
     lua_pop(L, 1);
 }
 
-void release_system() { g_scratch.reset(); }
+void release_system() {
+    g_scratch.reset();
+    g_list.reset();
+}
 
 }  // namespace detail
 }  // namespace nova::lua

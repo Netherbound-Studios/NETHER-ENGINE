@@ -114,6 +114,40 @@ NOVA_TEST(mounts_override_in_order) {
     CHECK(asset_is("a.txt", "root a"));
 }
 
+// Joins list_assets output as "a|b/|c" for easy comparison.
+const char* listing(const char* folder) {
+    static char joined[512];
+    Array<char> names;
+    const u32   n   = fs::list_assets(folder, names);
+    usize       len = 0;
+    joined[0]       = '\0';
+    const char* p   = names.data();
+    for (u32 i = 0; i < n; ++i) {
+        len += SDL_snprintf(joined + len, sizeof(joined) - len, "%s%s", i ? "|" : "", p);
+        p += SDL_strlen(p) + 1;
+    }
+    return joined;
+}
+
+NOVA_TEST(list_assets_merges_sources) {
+    fs::set_asset_root(tmp("root"));
+    CHECK(SDL_strcmp(listing(""), "a.txt|only_root.txt|sub/") == 0);
+    CHECK(SDL_strcmp(listing("sub"), "b.txt") == 0);
+    CHECK(SDL_strcmp(listing("./sub/"), "b.txt") == 0);
+    CHECK(SDL_strcmp(listing("missing"), "") == 0);
+    CHECK(SDL_strcmp(listing("../"), "") == 0);  // can't leave the source
+
+    const PakFile files[] = {{"a.txt", "pak a"}, {"levels/1.json", "{}"}, {"levels/deep/x.bin", "x"}, {"sub/c.txt", "c"}};
+    write_pak(tmp("list.pak"), files, 4);
+    CHECK(fs::mount_pak(tmp("list.pak")));
+    CHECK(fs::mount_mods(tmp("mods")) == 2);  // a_mod.pak (a.txt, sub/b.txt) + z_mod/ (a.txt)
+    CHECK(SDL_strcmp(listing(""), "a.txt|levels/|only_root.txt|sub/") == 0);  // each name once
+    CHECK(SDL_strcmp(listing("sub"), "b.txt|c.txt") == 0);
+    CHECK(SDL_strcmp(listing("levels"), "1.json|deep/") == 0);
+    CHECK(SDL_strcmp(listing("levels/deep"), "x.bin") == 0);
+    fs::unmount_all();
+}
+
 NOVA_TEST(rejects_bad_paks) {
     write_text(tmp("garbage.pak"), "definitely not a pak file, just text");
     CHECK(!fs::mount_pak(tmp("garbage.pak")));

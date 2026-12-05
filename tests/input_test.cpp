@@ -277,6 +277,48 @@ NOVA_TEST(key_repeat) {
     });
 }
 
+void text_event(const char* text) {
+    SDL_Event e = {};
+    e.type      = SDL_EVENT_TEXT_INPUT;
+    e.text.text = text;
+    detail::handle_event(e);
+}
+
+NOVA_TEST(text_input_per_frame_and_tick) {
+    reset();
+    text_event("ignored");  // text input is off
+    frame([] { CHECK(SDL_strcmp(text_typed(), "") == 0); });
+
+    start_text_input();
+    CHECK(text_input_active());
+    text_event("h");
+    text_event("\xc3\xa9");  // é, as an IME would send it
+    frame([] {
+        CHECK(SDL_strcmp(text_typed(), "h\xc3\xa9") == 0);
+        detail::begin_tick();
+        CHECK(SDL_strcmp(text_typed(), "h\xc3\xa9") == 0);
+        detail::end_tick();
+        detail::begin_tick();  // a second tick: already consumed
+        CHECK(SDL_strcmp(text_typed(), "") == 0);
+        detail::end_tick();
+    });
+    frame([] { CHECK(SDL_strcmp(text_typed(), "") == 0); });
+
+    // a frame without a tick: the next tick still gets the text
+    text_event("x");
+    frame([] {});
+    frame([] {
+        detail::begin_tick();
+        CHECK(SDL_strcmp(text_typed(), "x") == 0);
+        detail::end_tick();
+    });
+
+    stop_text_input();
+    CHECK(!text_input_active());
+    text_event("y");
+    frame([] { CHECK(SDL_strcmp(text_typed(), "") == 0); });
+}
+
 NOVA_TEST(last_device_follows_keyboard) {
     reset();
     CHECK(last_device() == Device::KeyboardMouse);

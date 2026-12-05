@@ -31,6 +31,13 @@ bool read_asset(const char* path, Array<u8>& out);
 // True if the asset exists in any source (no logging).
 bool asset_exists(const char* path);
 
+// Lists an asset folder across every source (asset root, mounted folders and
+// paks, mods): each name once, sorted bytewise, subfolders with a trailing '/'
+// ("levels/"), hidden names (".git") left out. folder "" = the top level.
+// Appends the names to out, each NUL-terminated, one after another; returns
+// how many. 0 if the folder is empty or exists nowhere.
+u32 list_assets(const char* folder, Array<char>& out);
+
 // ---- mounts ----
 constexpr i32 kMaxMounts = 32;
 

@@ -127,6 +127,18 @@ Vec2 mouse_position();  // pixels from the window's top-left (matches draw::set_
 Vec2 mouse_delta();     // movement this frame, in pixels
 f32  mouse_wheel();     // vertical scroll this frame; positive = away from the user
 
+// ---- Text input -------------------------------------------------------------
+// Typed text, after the keyboard layout, dead keys and IMEs (accents, CJK) have
+// done their work: what a text field should insert. Off by default; turn it on
+// while a text field has focus (it shows the on-screen keyboard on devices that
+// have one). Key queries keep working while it is on, so a game should ignore
+// gameplay keys while the player types.
+
+void        start_text_input();
+void        stop_text_input();
+bool        text_input_active();
+const char* text_typed();  // UTF-8 typed this frame (this tick, inside fixed_update); "" if none
+
 // ---- Gamepads -------------------------------------------------------------
 // Gamepads fill slots 0..kMaxGamepads-1 in connection order and keep their slot
 // until unplugged. Slot N is player N. Pass kAnyPlayer to read any gamepad.

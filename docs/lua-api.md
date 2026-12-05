@@ -345,6 +345,33 @@ Wheel movement since the last frame; positive = away from the player.
 #### nova.input.mouse_released(button?) -> bool
 `button` defaults to `"left"`.
 
+### Text input
+
+For name entry, chat, consoles: the text the player types, after the keyboard layout,
+accents (dead keys) and input methods (Chinese, Japanese...) have done their work.
+
+```lua
+-- when the name field gets focus:
+input.start_text_input()
+-- in nova.tick:
+name ..= input.text_typed()
+if input.key_repeated("backspace") then name = name:sub(1, utf8.offset(name, -1) - 1) end
+if input.key_pressed("return") then input.stop_text_input() end
+```
+
+#### nova.input.start_text_input()
+Starts collecting typed text (and shows the on-screen keyboard on devices that have one).
+Key and action queries keep working, so ignore gameplay keys while the player types.
+
+#### nova.input.stop_text_input()
+
+#### nova.input.text_input_active() -> bool
+
+#### nova.input.text_typed() -> string
+UTF-8 text typed this frame (since the last tick, inside `nova.tick`); `""` if none or when
+text input is off. Editing keys (backspace, enter, arrows) don't produce text: read them
+with `key_repeated` / `key_pressed`.
+
 ### Gamepads
 
 #### nova.input.gamepad_count() -> number
@@ -448,6 +475,16 @@ shipped.
 The file's bytes, or `nil` if it doesn't exist. For data files: levels, dialogue, JSON.
 
 ### nova.fs.exists(path) -> bool
+
+### nova.fs.list(folder?) -> { string }
+The names in a folder (default: the top level), sorted, each once even when mods add or
+replace files. Subfolders end with `/`. Empty if the folder doesn't exist.
+
+```lua
+for _, name in nova.fs.list("levels") do
+    if name:match("%.json$") then table.insert(levels, "levels/" .. name) end
+end
+```
 
 ## nova.dev
 

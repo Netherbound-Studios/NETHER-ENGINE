@@ -226,6 +226,102 @@ bool asset_exists(const char* path) {
     return file_exists(full);
 }
 
+namespace {
+
+// Names gathered by list_assets, before sorting and removing duplicates.
+struct Listing {
+    Array<char> names;  // NUL-terminated, one after another
+    Array<u32>  offsets;
+
+    void add(const char* name, usize len, bool is_dir) {
+        if (len == 0 || name[0] == '.') return;
+        offsets.push(names.size());
+        char* dst = names.push_n(static_cast<u32>(len + (is_dir ? 2 : 1)));
+        SDL_memcpy(dst, name, len);
+        if (is_dir) dst[len++] = '/';
+        dst[len] = '\0';
+    }
+};
+
+struct ListDir {
+    Listing*    listing;
+    const char* dir;  // ends with '/'
+};
+
+SDL_EnumerationResult SDLCALL list_entry(void* user, const char*, const char* fname) {
+    const ListDir& d = *static_cast<ListDir*>(user);
+    char           full[kMaxPath * 2];
+    SDL_snprintf(full, sizeof(full), "%s%s", d.dir, fname);
+    SDL_PathInfo info;
+    if (SDL_GetPathInfo(full, &info) && info.type != SDL_PATHTYPE_NONE) {
+        d.listing->add(fname, SDL_strlen(fname), info.type == SDL_PATHTYPE_DIRECTORY);
+    }
+    return SDL_ENUM_CONTINUE;
+}
+
+void list_directory(Listing& listing, const char* base, const char* prefix) {
+    char dir[kMaxPath * 2];
+    SDL_snprintf(dir, sizeof(dir), "%s%s", base, prefix);
+    SDL_PathInfo info;
+    if (!SDL_GetPathInfo(dir, &info) || info.type != SDL_PATHTYPE_DIRECTORY) return;
+    ListDir d = {&listing, dir};
+    SDL_EnumerateDirectory(dir, list_entry, &d);
+}
+
+// prefix: "" or "folder/"
+void list_pak(Listing& listing, const Mount& m, const char* prefix) {
+    const usize plen = SDL_strlen(prefix);
+    for (const pak::PakEntry& e : m.entries) {
+        const char* name = m.names.data() + e.name_offset;
+        if (e.name_length <= plen || SDL_memcmp(name, prefix, plen) != 0) continue;
+        const char* rest  = name + plen;
+        const char* slash = SDL_strchr(rest, '/');
+        listing.add(rest, slash ? static_cast<usize>(slash - rest) : SDL_strlen(rest), slash != nullptr);
+    }
+}
+
+int SDLCALL compare_listed(void* names, const void* a, const void* b) {
+    const char* base = static_cast<const char*>(names);
+    return SDL_strcmp(base + *static_cast<const u32*>(a), base + *static_cast<const u32*>(b));
+}
+
+}  // namespace
+
+u32 list_assets(const char* folder, Array<char>& out) {
+    // "", ".", "/" = the top level; otherwise "levels" or "levels/" -> "levels/"
+    char prefix[kMaxPath] = {};
+    if (folder && *folder && SDL_strcmp(folder, ".") != 0 && SDL_strcmp(folder, "/") != 0) {
+        if (!normalize(folder, prefix, sizeof(prefix) - 1)) return 0;
+        const usize len = SDL_strlen(prefix);
+        if (prefix[len - 1] != '/') {
+            prefix[len]     = '/';
+            prefix[len + 1] = '\0';
+        }
+    }
+
+    Listing listing;
+    list_directory(listing, asset_root(), prefix);
+    for (i32 i = 0; i < g_mount_count; ++i) {
+        const Mount& m = g_mounts[i];
+        if (m.is_pak) list_pak(listing, m, prefix);
+        else list_directory(listing, m.path, prefix);
+    }
+
+    const u32 n = listing.offsets.size();
+    SDL_qsort_r(listing.offsets.data(), n, sizeof(u32), compare_listed, listing.names.data());
+    u32         count = 0;
+    const char* prev  = nullptr;
+    for (u32 i = 0; i < n; ++i) {
+        const char* name = listing.names.data() + listing.offsets[i];
+        if (prev && SDL_strcmp(prev, name) == 0) continue;
+        const usize len = SDL_strlen(name) + 1;
+        SDL_memcpy(out.push_n(static_cast<u32>(len)), name, len);
+        prev = name;
+        ++count;
+    }
+    return count;
+}
+
 bool mount_directory(const char* directory) {
     SDL_PathInfo info;
     if (!directory || !SDL_GetPathInfo(directory, &info) || info.type != SDL_PATHTYPE_DIRECTORY) {
