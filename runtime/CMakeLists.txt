@@ -28,7 +28,9 @@ nova_add_game(nova_runtime SOURCES main.cpp tools.cpp tools.h exe_resources.h ${
 target_link_libraries(nova_runtime PRIVATE nova::lua)
 nova_link_extensions(nova_runtime)
 target_include_directories(nova_runtime PRIVATE ${PROJECT_SOURCE_DIR}/engine/src/core)  # pak_format.h
-target_compile_definitions(nova_runtime PRIVATE NOVA_RUNTIME_TOOLS=1 NOVA_RUNTIME_VERSION="${PROJECT_VERSION}")
+# NOVA_REPO: the GitHub repo whose releases `nova update` installs (forks change it)
+set(NOVA_REPO "Netherbound-Studios/NOVA-ENGINE" CACHE STRING "GitHub owner/repo that publishes NOVA releases")
+target_compile_definitions(nova_runtime PRIVATE NOVA_RUNTIME_TOOLS=1 NOVA_RUNTIME_VERSION="${PROJECT_VERSION}" NOVA_REPO="${NOVA_REPO}")
 set_target_properties(nova_runtime PROPERTIES
     OUTPUT_NAME nova
     WIN32_EXECUTABLE FALSE  # a console program in every config

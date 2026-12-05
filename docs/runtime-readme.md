@@ -29,7 +29,8 @@ script has an error, the game shows it on screen; fix it and press F5 again.
 
 Try the example too: `nova examples/lua_demo`.
 
-**macOS:** run it as `./nova` from this folder. The download isn't notarized by Apple yet,
+**Installed with the install command?** Then `nova` is on your PATH and `nova update`
+upgrades it. Otherwise, on **macOS** run it as `./nova` from this folder. The download isn't notarized by Apple yet,
 so if macOS says *"nova" cannot be opened*, clear the download flag once:
 `xattr -dr com.apple.quarantine .` (in this folder).
 

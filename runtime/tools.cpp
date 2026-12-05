@@ -12,6 +12,7 @@
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_process.h>
 
 #include <stdio.h>
 
@@ -19,6 +20,9 @@ using namespace nova;
 
 #ifndef NOVA_RUNTIME_VERSION
 #define NOVA_RUNTIME_VERSION "dev"
+#endif
+#ifndef NOVA_REPO
+#define NOVA_REPO "Netherbound-Studios/NOVA-ENGINE"
 #endif
 
 namespace {
@@ -42,6 +46,8 @@ constexpr const char* kUsage =
     "  nova check <folder>          type-check the scripts against the NOVA API (--strict: strict mode)\n"
     "  nova editor <folder>         set up VS Code (Luau Language Server) for the game: autocomplete\n"
     "                               and type checking of the nova API (nova new does this too)\n"
+    "  nova update [version]        install the latest NOVA (or that version); needs an install\n"
+    "                               made with the installer (see the README)\n"
     "  nova --version\n"
     "\n"
     "API reference: docs/lua-api.md (next to this exe in the NOVA download).\n";
@@ -574,6 +580,65 @@ int cmd_package(int argc, char** argv) {
     return 0;
 }
 
+// Runs the newest installer from the latest release (install/install.sh or
+// install.ps1), which downloads, verifies and switches to the new version. Only
+// for installs the installer made: it leaves .nova-install (holding NOVA_HOME)
+// next to the exe. The running exe is never overwritten: versions live side by side.
+int cmd_update(int argc, char** argv) {
+    if (argc > 3) {
+        fprintf(stderr, "usage: nova update [version]\n");
+        return 1;
+    }
+    char marker[1200];
+    SDL_snprintf(marker, sizeof(marker), "%s.nova-install", SDL_GetBasePath());
+    usize size = 0;
+    char* home = static_cast<char*>(SDL_LoadFile(marker, &size));
+    if (!home) {
+        printf("This copy of NOVA wasn't set up by the installer, so it can't update itself.\n"
+               "Get the latest from https://github.com/%s/releases, or install it with:\n"
+#if defined(SDL_PLATFORM_WINDOWS)
+               "  irm https://github.com/%s/releases/latest/download/install.ps1 | iex\n",
+#else
+               "  curl -fsSL https://github.com/%s/releases/latest/download/install.sh | sh\n",
+#endif
+               NOVA_REPO, NOVA_REPO);
+        return 1;
+    }
+    while (size > 0 && (home[size - 1] == '\n' || home[size - 1] == '\r')) home[--size] = '\0';
+
+    SDL_Environment* env = SDL_GetEnvironment();  // what child processes inherit
+    SDL_SetEnvironmentVariable(env, "NOVA_HOME", home, true);
+    if (argc == 3) SDL_SetEnvironmentVariable(env, "NOVA_VERSION", argv[2], true);
+    SDL_free(home);
+
+    printf("NOVA %s: looking for %s...\n", NOVA_RUNTIME_VERSION, argc == 3 ? argv[2] : "the latest release");
+    fflush(stdout);
+#if defined(SDL_PLATFORM_WINDOWS)
+    const char* script = "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; "
+                         "& ([scriptblock]::Create((Invoke-RestMethod "
+                         "'https://github.com/" NOVA_REPO "/releases/latest/download/install.ps1'))) -NoModifyPath";
+    const char* args[] = {"powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script, nullptr};
+#else
+    // to a file first: with `curl | sh` a failed download would look like success
+    const char* script =
+        "f=$(mktemp) || exit 1; "
+        "if curl -fsSL https://github.com/" NOVA_REPO "/releases/latest/download/install.sh -o \"$f\"; "
+        "then sh \"$f\" --no-modify-path; rc=$?; "
+        "else echo 'nova update: cannot download the installer from https://github.com/" NOVA_REPO "/releases' >&2; rc=1; fi; "
+        "rm -f \"$f\"; exit $rc";
+    const char* args[] = {"/bin/sh", "-c", script, nullptr};
+#endif
+    SDL_Process* proc = SDL_CreateProcess(args, false);  // inherits the console: the installer talks directly
+    if (!proc) {
+        fprintf(stderr, "cannot run the installer: %s\n", SDL_GetError());
+        return 1;
+    }
+    int code = 1;
+    SDL_WaitProcess(proc, true, &code);
+    SDL_DestroyProcess(proc);
+    return code;
+}
+
 }  // namespace
 
 int run_tool(int argc, char** argv) {
@@ -583,6 +648,7 @@ int run_tool(int argc, char** argv) {
     if (SDL_strcmp(cmd, "package") == 0) return cmd_package(argc, argv);
     if (SDL_strcmp(cmd, "check") == 0) return cmd_check(argc, argv);
     if (SDL_strcmp(cmd, "editor") == 0) return cmd_editor(argc, argv);
+    if (SDL_strcmp(cmd, "update") == 0) return cmd_update(argc, argv);
     if (SDL_strcmp(cmd, "help") == 0 || SDL_strcmp(cmd, "--help") == 0 || SDL_strcmp(cmd, "-h") == 0) {
         printf("%s", kUsage);
         return 0;

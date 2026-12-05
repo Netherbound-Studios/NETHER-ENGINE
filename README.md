@@ -8,7 +8,7 @@ A 2D game engine in C++20 on [SDL3](https://libsdl.org), built to make games thr
   extensions, gameplay in scripts.
 - **Pure C++**: link the engine library and write the game against its C-style API.
 
-PC first (Windows today); written to stay portable to consoles through SDL3's console
+PC first (Windows and macOS today); written to stay portable to consoles through SDL3's console
 ports: no exceptions or RTTI, all platform access through SDL, rendering through SDL_GPU
 (Direct3D 12, Vulkan, Metal), Luau interpreted only (no JIT).
 
@@ -21,13 +21,30 @@ packaging (with your icon and version info).
 
 ## Make a game in Luau (no C++)
 
-Download the runtime zip (`NOVA-<version>-windows-x64.zip`) from the
-[releases](https://github.com/Netherbound-Studios/NOVA-ENGINE/releases), unzip it, and:
+Install the `nova` command:
+
+```sh
+# macOS
+curl -fsSL https://github.com/Netherbound-Studios/NOVA-ENGINE/releases/latest/download/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://github.com/Netherbound-Studios/NOVA-ENGINE/releases/latest/download/install.ps1 | iex
+```
+
+It goes into `~/.nova` (Windows: `%LOCALAPPDATA%\nova`), is added to your PATH and checked
+against the release's SHA256SUMS. Later, `nova update` gets the newest version (`nova update
+0.3.0` a specific one). Options: a specific version (`| sh -s -- --version 0.2.0`, or
+`$env:NOVA_VERSION` on Windows), `--no-modify-path`, `--uninstall`.
+
+Or download the runtime zip for your system from the
+[releases](https://github.com/Netherbound-Studios/NOVA-ENGINE/releases) and unzip it anywhere. Then:
 
 ```
 nova new mygame       # a starter game
 nova mygame           # run it; F5 reloads the scripts
-nova package mygame   # dist/<title>/: the exe + data.pak, ready to ship
+nova package mygame   # dist/<title>/: the exe + data.pak (macOS: a .app), ready to ship
 ```
 
 The zip's [README](docs/runtime-readme.md) walks through it, and
@@ -36,7 +53,11 @@ complete game.
 
 ## Build from source
 
-Needs Windows, the [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/)
+macOS: Xcode's command line tools (`xcode-select --install`) and CMake + Ninja
+(`brew install cmake ninja`), then `cmake --preset ninja`, `cmake --build --preset
+ninja-debug`, `ctest --preset ninja-debug`. Everything runs on Metal.
+
+Windows: needs the [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/)
 (workload "Desktop development with C++"; it includes CMake) and git. Dependencies (SDL3,
 Luau, stb, glslang...) are downloaded and built by CMake, pinned by hash.
 
@@ -101,6 +122,7 @@ built this way, with a Discord Rich Presence extension.
 | `games/` | `lua_demo` (Orb Runner, pure Luau), `sandbox` (C++ test bed) |
 | `tests/` | test executables, run by ctest |
 | `tools/` | host tools: shader compiler, pak builder |
+| `install/` | `install.sh` / `install.ps1`: the installers (attached to every release) |
 | `cmake/` | build functions: `nova_add_game`, `nova_add_lua_game`, `nova_add_extension`, `nova_package` |
 | `docs/` | Lua API reference, runtime README |
 

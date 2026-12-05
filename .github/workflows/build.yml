@@ -1,7 +1,7 @@
 # Builds and tests the engine on Windows and macOS on every push and pull
 # request. A tag vX.Y.Z also packages the runtime (nova + nova_player + docs +
 # demo) per platform and publishes them as one GitHub release with a SHA256SUMS
-# file: the downloads Lua developers (and the install scripts) start from.
+# file and the install scripts (install/): what Lua developers start from.
 name: build
 
 on:
@@ -50,6 +50,18 @@ jobs:
       - name: Package the runtime
         run: cmake --build --preset vs-release --target package_runtime
 
+      # the installer the way users run it, on Windows PowerShell 5.1 (from the zip, no download)
+      - name: Install script smoke test
+        shell: powershell
+        run: |
+          $env:NOVA_HOME = Join-Path $env:RUNNER_TEMP 'nova-home'
+          $zip = (Get-ChildItem dist\NOVA-*-windows-x64.zip).FullName
+          .\install\install.ps1 -From $zip -NoModifyPath
+          & (Join-Path $env:NOVA_HOME 'bin\nova.cmd') --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\install\install.ps1 -Uninstall
+          if (Test-Path $env:NOVA_HOME) { exit 1 }
+
       - uses: actions/upload-artifact@v4
         with:
           name: nova-runtime-windows-x64
@@ -85,6 +97,17 @@ jobs:
       - name: Package the runtime
         run: cmake --build --preset ninja-release --target package_runtime
 
+      - name: Install script smoke test
+        run: |
+          export NOVA_HOME="$RUNNER_TEMP/nova-home"
+          sh install/install.sh --from dist/NOVA-*-macos.zip --no-modify-path
+          "$NOVA_HOME/bin/nova" --version
+          "$NOVA_HOME/bin/nova" new "$RUNNER_TEMP/starter"
+          "$NOVA_HOME/bin/nova" package "$RUNNER_TEMP/starter" --out "$RUNNER_TEMP/dist"
+          codesign --verify --strict "$RUNNER_TEMP"/dist/*/*.app
+          sh install/install.sh --uninstall
+          test ! -e "$NOVA_HOME"
+
       - uses: actions/upload-artifact@v4
         with:
           name: nova-runtime-macos
@@ -96,6 +119,8 @@ jobs:
     needs: [version, windows, macos]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4  # the install scripts
+
       - uses: actions/download-artifact@v4
         with:
           pattern: nova-runtime-*
@@ -112,5 +137,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release/NOVA-*.zip release/SHA256SUMS \
+          # the install scripts ride along: releases/latest/download/install.sh is always the newest
+          gh release create "$GITHUB_REF_NAME" release/NOVA-*.zip release/SHA256SUMS install/install.sh install/install.ps1 \
             --repo "$GITHUB_REPOSITORY" --title "NOVA $GITHUB_REF_NAME" --generate-notes
