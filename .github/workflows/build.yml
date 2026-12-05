@@ -21,7 +21,7 @@ jobs:
     outputs:
       version: ${{ steps.read.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: read
         run: |
           version=$(sed -nE 's/^project\(NovaEngine VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
@@ -34,7 +34,7 @@ jobs:
     needs: version
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Configure
         run: cmake --preset vs2022
@@ -62,7 +62,7 @@ jobs:
           .\install\install.ps1 -Uninstall
           if (Test-Path $env:NOVA_HOME) { exit 1 }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nova-runtime-windows-x64
           path: dist/NOVA-*-windows-x64.zip
@@ -70,9 +70,9 @@ jobs:
 
   macos:
     needs: version
-    runs-on: macos-14
+    runs-on: macos-latest  # Apple silicon; a pinned image (macos-14) gets retired and the job silently cancels
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install ninja
         run: brew install ninja
@@ -108,7 +108,7 @@ jobs:
           sh install/install.sh --uninstall
           test ! -e "$NOVA_HOME"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nova-runtime-macos
           path: dist/NOVA-*-macos.zip
@@ -119,9 +119,9 @@ jobs:
     needs: [version, windows, macos]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4  # the install scripts
+      - uses: actions/checkout@v7  # the install scripts
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: nova-runtime-*
           merge-multiple: true
