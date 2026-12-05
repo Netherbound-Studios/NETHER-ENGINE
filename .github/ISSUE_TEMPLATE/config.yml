@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Lua API reference
+    url: https://github.com/Netherbound-Studios/NOVA-ENGINE/blob/main/docs/lua-api.md
+    about: Every nova.* function, with examples. Check here first for "how do I...?" questions.

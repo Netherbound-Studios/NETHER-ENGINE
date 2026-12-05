@@ -126,7 +126,9 @@ built this way, with a Discord Rich Presence extension.
 | `cmake/` | build functions: `nova_add_game`, `nova_add_lua_game`, `nova_add_extension`, `nova_package` |
 | `docs/` | Lua API reference, runtime README |
 
-Engine conventions (for contributors) are in [CLAUDE.md](CLAUDE.md).
+Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md) (build, code rules, PRs, releases);
+the full engine conventions are in [CLAUDE.md](CLAUDE.md). Changes per version:
+[CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

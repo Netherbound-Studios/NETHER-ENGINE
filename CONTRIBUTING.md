@@ -1,0 +1,79 @@
+# Contributing to NOVA
+
+Thanks for helping. Bug reports, docs fixes, examples and code are all welcome. For
+anything bigger than a small fix, open an issue first so we can agree on the approach
+before you spend time on it.
+
+## Building
+
+| | Needs | Commands |
+|---|---|---|
+| Windows | [VS 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) ("Desktop development with C++"), git | `cmake --preset vs2022`, `cmake --build --preset vs-debug`, `ctest --preset vs-debug` |
+| macOS | `xcode-select --install`, `brew install cmake ninja` | `cmake --preset ninja`, `cmake --build --preset ninja-debug`, `ctest --preset ninja-debug` |
+
+Dependencies are fetched and built by CMake (pinned by hash): the first configure takes a
+while. Executables land in `build/<preset>/bin/<Config>/`. Quick checks:
+`sandbox --frames 200` and `nova games/lua_demo --frames 120` must exit 0.
+
+Some tests draw on the real GPU (`render_test`, `lua_render`) and are skipped in CI, which
+has none: **run the full `ctest` locally** for anything touching rendering. On Windows,
+also run `render_test` with `SDL_GPU_DRIVER=vulkan` (default is Direct3D 12).
+
+## Code rules
+
+NOVA is meant to be portable to game consoles, which shapes most of these:
+
+- C++20 written "C-ish": structs and free functions, plain enums, function-pointer
+  callbacks. No deep inheritance.
+- **No exceptions, no RTTI** (the compiler flags enforce it). No modules or coroutines.
+  Avoid `std::filesystem`, `<iostream>` and heavy STL in engine code; use `nova::Array<T>`.
+- **All platform access goes through SDL3.** Raw Win32/POSIX/Cocoa calls only in a
+  dedicated platform file (like `runtime/exe_resources_win32.cpp`). File reads go through
+  `nova::fs`. Rendering uses SDL_GPU only.
+- Engine allocations go through `nova::mem`; logging through `NOVA_TRACE/INFO/WARN/ERROR`;
+  asserts through `NOVA_ASSERT/VERIFY/PANIC`.
+- APIs must bind cleanly to Lua: plain functions, small structs, handles with generation
+  checks instead of pointers. An invalid handle is a no-op, never a crash.
+- **No warnings** (`/W4` on MSVC, `-Wall -Wextra -Wpedantic` on clang).
+- Third-party code must be source-available and portable, added in
+  `cmake/NovaDependencies.cmake` pinned by SHA256, with its license added to the notices
+  list there. No prebuilt binaries.
+
+The full set of conventions (shaders, Luau bindings, extensions, packaging) is in
+[CLAUDE.md](CLAUDE.md): it's written for AI assistants but is the most complete
+description of how the engine fits together.
+
+## Lua API changes
+
+Every `nova.*` function needs:
+
+1. an entry in [docs/lua-api.md](docs/lua-api.md) (`nova.lib.fn(`...), and
+2. its type in [engine/lua/types/nova.d.luau](engine/lua/types/nova.d.luau).
+
+`lua_test` fails when either is missing or stale. Bindings take names and numbers and
+return handles as numbers; check every argument before creating anything with a
+destructor (Luau errors longjmp, see `engine/lua/src/lua_internal.h`).
+
+## Pull requests
+
+- One topic per PR; keep unrelated cleanups separate.
+- Add or update tests in `tests/` for behavior changes (`NOVA_TEST` + `CHECK`, see
+  `tests/test.h`).
+- List user-facing changes under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
+- CI (Windows + macOS) must be green.
+
+## Releases (maintainers)
+
+1. Move the `[Unreleased]` entries in `CHANGELOG.md` under a new `## [X.Y.Z]` heading
+   (and add its link at the bottom).
+2. Set `project(NovaEngine VERSION X.Y.Z)` in `CMakeLists.txt`.
+3. Commit, then tag and push: `git tag vX.Y.Z && git push origin main vX.Y.Z`.
+
+CI checks the tag matches the version, builds and tests every platform, and publishes the
+release: the runtime zips, `SHA256SUMS`, the install scripts, and the changelog section as
+the release notes. `nova update` and the install command pick it up immediately.
+
+## License
+
+By contributing you agree that your contributions are released under NOVA's
+[zlib license](LICENSE).

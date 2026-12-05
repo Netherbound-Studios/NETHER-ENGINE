@@ -13,6 +13,8 @@
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_process.h>
+#include <SDL3/SDL_time.h>
+#include <SDL3/SDL_timer.h>
 
 #include <stdio.h>
 
@@ -48,7 +50,7 @@ constexpr const char* kUsage =
     "                               and type checking of the nova API (nova new does this too)\n"
     "  nova update [version]        install the latest NOVA (or that version); needs an install\n"
     "                               made with the installer (see the README)\n"
-    "  nova --version\n"
+    "  nova --version               this version, and the latest release (NOVA_NO_UPDATE_CHECK=1: no check)\n"
     "\n"
     "API reference: docs/lua-api.md (next to this exe in the NOVA download).\n";
 
@@ -639,23 +641,142 @@ int cmd_update(int argc, char** argv) {
     return code;
 }
 
+// ---- update notice: is there a newer release? (curl, which macOS and Windows 10+ ship)
+
+// "1.2.3" > "1.2.0"? Unparseable versions never count as newer.
+bool newer_version(const char* candidate, const char* current) {
+    u16 a[4], b[4];
+    if (!parse_version(candidate, a) || !parse_version(current, b)) return false;
+    for (int i = 0; i < 4; ++i) {
+        if (a[i] != b[i]) return a[i] > b[i];
+    }
+    return false;
+}
+
+// The latest release's version from GitHub (its /releases/latest redirects to
+// /releases/tag/v<version>). Empty on any failure: offline, no release, no curl.
+void fetch_latest_version(char* out, usize size, int timeout_seconds) {
+    out[0] = '\0';
+    char timeout[16];
+    SDL_snprintf(timeout, sizeof(timeout), "%d", timeout_seconds);
+#if defined(SDL_PLATFORM_WINDOWS)
+    const char* null_device = "NUL";
+#else
+    const char* null_device = "/dev/null";
+#endif
+    const char*  args[] = {"curl", "-fsLI", "-o", null_device, "-w", "%{url_effective}", "--max-time", timeout,
+                           "https://github.com/" NOVA_REPO "/releases/latest", nullptr};
+    SDL_Process* proc   = SDL_CreateProcess(args, true);
+    if (!proc) return;
+    usize length = 0;
+    int   code   = 1;
+    char* text   = static_cast<char*>(SDL_ReadProcess(proc, &length, &code));
+    SDL_DestroyProcess(proc);
+    if (!text) return;
+    const char* tag = SDL_strstr(text, "/releases/tag/v");
+    if (code == 0 && tag) {
+        tag += SDL_strlen("/releases/tag/v");
+        usize n = 0;
+        while (n + 1 < size && ((tag[n] >= '0' && tag[n] <= '9') || tag[n] == '.')) {
+            out[n] = tag[n];
+            ++n;
+        }
+        out[n] = '\0';
+    }
+    SDL_free(text);
+}
+
+bool update_check_disabled() {
+    const char* off = SDL_getenv("NOVA_NO_UPDATE_CHECK");
+    return off && *off && SDL_strcmp(off, "0") != 0;
+}
+
+bool installed_by_installer() {
+    char marker[1200];
+    SDL_snprintf(marker, sizeof(marker), "%s.nova-install", SDL_GetBasePath());
+    return is_file(marker);
+}
+
+// After a tool command, at most once a day (cached in the user's pref folder):
+// tells installer users when `nova update` has something new.
+void maybe_notify_update() {
+    if (update_check_disabled() || !installed_by_installer()) return;
+    char* pref = SDL_GetPrefPath("NOVA", "nova");
+    if (!pref) return;
+    char cache[1200];
+    SDL_snprintf(cache, sizeof(cache), "%supdate-check.txt", pref);
+    SDL_free(pref);
+
+    SDL_Time now = 0;
+    SDL_GetCurrentTime(&now);
+    const long long now_s = static_cast<long long>(now / SDL_NS_PER_SECOND);
+
+    char   latest[32] = "";
+    usize  size       = 0;
+    char*  text       = static_cast<char*>(SDL_LoadFile(cache, &size));  // "<unix seconds> <version>"
+    bool   fresh      = false;
+    if (text) {
+        char*           rest    = nullptr;
+        const long long checked = SDL_strtoll(text, &rest, 10);
+        fresh                   = rest != text && now_s - checked < 24 * 60 * 60 && now_s >= checked;
+        if (fresh) {
+            while (*rest == ' ') ++rest;
+            usize n = 0;
+            while (n + 1 < sizeof(latest) && ((rest[n] >= '0' && rest[n] <= '9') || rest[n] == '.')) {
+                latest[n] = rest[n];
+                ++n;
+            }
+            latest[n] = '\0';
+        }
+        SDL_free(text);
+    }
+    if (!fresh) {
+        fetch_latest_version(latest, sizeof(latest), 2);
+        char line[64];
+        SDL_snprintf(line, sizeof(line), "%lld %s\n", now_s, latest);  // a failed check also waits a day
+        SDL_SaveFile(cache, line, SDL_strlen(line));
+    }
+    if (newer_version(latest, NOVA_RUNTIME_VERSION)) {
+        fflush(stdout);  // after the command's own output
+        fprintf(stderr, "\nNOVA %s is available (you have %s). Update with: nova update\n", latest, NOVA_RUNTIME_VERSION);
+    }
+}
+
+int cmd_version() {
+    printf("NOVA runtime %s\n", NOVA_RUNTIME_VERSION);
+    if (update_check_disabled()) return 0;
+    char latest[32];
+    fetch_latest_version(latest, sizeof(latest), 3);
+    if (!latest[0]) return 0;  // offline or no release: nothing to say
+    if (newer_version(latest, NOVA_RUNTIME_VERSION)) {
+        printf("Latest release: %s. Update with: %s\n", latest,
+               installed_by_installer() ? "nova update" : "https://github.com/" NOVA_REPO "/releases");
+    } else {
+        printf("Up to date.\n");
+    }
+    return 0;
+}
+
 }  // namespace
 
 int run_tool(int argc, char** argv) {
     if (argc < 2) return -1;
     const char* cmd = argv[1];
-    if (SDL_strcmp(cmd, "new") == 0) return cmd_new(argc, argv);
-    if (SDL_strcmp(cmd, "package") == 0) return cmd_package(argc, argv);
-    if (SDL_strcmp(cmd, "check") == 0) return cmd_check(argc, argv);
-    if (SDL_strcmp(cmd, "editor") == 0) return cmd_editor(argc, argv);
+    int (*tool)(int, char**) = nullptr;
+    if (SDL_strcmp(cmd, "new") == 0) tool = cmd_new;
+    if (SDL_strcmp(cmd, "package") == 0) tool = cmd_package;
+    if (SDL_strcmp(cmd, "check") == 0) tool = cmd_check;
+    if (SDL_strcmp(cmd, "editor") == 0) tool = cmd_editor;
+    if (tool) {
+        const int result = tool(argc, argv);
+        maybe_notify_update();
+        return result;
+    }
     if (SDL_strcmp(cmd, "update") == 0) return cmd_update(argc, argv);
     if (SDL_strcmp(cmd, "help") == 0 || SDL_strcmp(cmd, "--help") == 0 || SDL_strcmp(cmd, "-h") == 0) {
         printf("%s", kUsage);
         return 0;
     }
-    if (SDL_strcmp(cmd, "--version") == 0) {
-        printf("NOVA runtime %s\n", NOVA_RUNTIME_VERSION);
-        return 0;
-    }
+    if (SDL_strcmp(cmd, "--version") == 0) return cmd_version();
     return -1;
 }

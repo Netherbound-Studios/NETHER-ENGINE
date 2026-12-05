@@ -26,8 +26,13 @@ jobs:
         run: |
           version=$(sed -nE 's/^project\(NovaEngine VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/v* && "v$version" != "$GITHUB_REF_NAME" ]]; then
-            echo "tag $GITHUB_REF_NAME does not match CMakeLists.txt version $version"; exit 1
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
+              echo "tag $GITHUB_REF_NAME does not match CMakeLists.txt version $version"; exit 1
+            fi
+            if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+              echo "CHANGELOG.md has no '## [$version]' section (the release notes)"; exit 1
+            fi
           fi
 
   windows:
@@ -133,10 +138,21 @@ jobs:
           sha256sum NOVA-*.zip > SHA256SUMS
           cat SHA256SUMS
 
+      # the release notes: CHANGELOG.md's section for this version
+      - name: Release notes
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {on=1; next} on && /^## \[/ {exit}
+                               on && /^\[[^]]+\]: / {next} on {print}' CHANGELOG.md | sed -e '/./,$!d' > notes.md
+          printf '\n**Install or update:** see the [README](https://github.com/%s#make-a-game-in-luau-no-c), or run `nova update`.\n' \
+            "$GITHUB_REPOSITORY" >> notes.md
+          cat notes.md
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # the install scripts ride along: releases/latest/download/install.sh is always the newest
           gh release create "$GITHUB_REF_NAME" release/NOVA-*.zip release/SHA256SUMS install/install.sh install/install.ps1 \
-            --repo "$GITHUB_REPOSITORY" --title "NOVA $GITHUB_REF_NAME" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --title "NOVA $GITHUB_REF_NAME" --notes-file notes.md

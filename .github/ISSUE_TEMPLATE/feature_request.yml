@@ -1,0 +1,20 @@
+name: Feature request
+description: Something NOVA should do that it doesn't
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to make?
+      description: The game or tool behind the request, and what's blocking you today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: The API or behavior you have in mind (a Lua call, a command, a build option...).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds tried

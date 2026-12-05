@@ -1,6 +1,7 @@
 # NOVA: make 2D games in Luau
 
-This folder is everything you need: no compiler, no install.
+This folder is everything you need: no compiler, no other downloads. It works on Windows
+and macOS (Apple silicon and Intel, macOS 11 or newer).
 
 | File | What it is |
 |---|---|
@@ -12,9 +13,25 @@ This folder is everything you need: no compiler, no install.
 | `THIRD_PARTY_NOTICES.txt` | licenses of the libraries inside; ship it with your game |
 | `LICENSE.txt` | NOVA's own license (zlib): your games are yours; crediting NOVA is optional |
 
-## Quick start
+## Getting `nova` on your PATH
 
-Open a terminal in this folder (on Windows: right-click it > *Open in Terminal*) and run:
+The easiest way is the install command, which also gives you `nova update`:
+
+```sh
+# macOS (Terminal)
+curl -fsSL https://github.com/Netherbound-Studios/NOVA-ENGINE/releases/latest/download/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://github.com/Netherbound-Studios/NOVA-ENGINE/releases/latest/download/install.ps1 | iex
+```
+
+Open a new terminal afterwards. Or use this folder as it is: open a terminal in it (on
+Windows: right-click it > *Open in Terminal*; on macOS: right-click it in Finder >
+*New Terminal at Folder*) and type `nova` (macOS: `./nova`) in place of `nova` below.
+
+## Quick start
 
 ```
 nova new mygame
@@ -29,10 +46,17 @@ script has an error, the game shows it on screen; fix it and press F5 again.
 
 Try the example too: `nova examples/lua_demo`.
 
-**Installed with the install command?** Then `nova` is on your PATH and `nova update`
-upgrades it. Otherwise, on **macOS** run it as `./nova` from this folder. The download isn't notarized by Apple yet,
-so if macOS says *"nova" cannot be opened*, clear the download flag once:
-`xattr -dr com.apple.quarantine .` (in this folder).
+**macOS says *"nova" cannot be opened*?** A zip downloaded with a browser is flagged by
+Gatekeeper until NOVA is notarized by Apple. Clear the flag once, in this folder:
+`xattr -dr com.apple.quarantine .` (the install command doesn't need this).
+
+## Updating
+
+`nova --version` tells you whether a newer release is out, and the tool commands (`new`,
+`package`, `check`, `editor`) mention it once a day. With the install command's copy,
+`nova update` installs it (`nova update 0.3.0` for a specific version); otherwise download
+the new zip. Then run `nova editor mygame` to refresh your editor's API definitions.
+Set `NOVA_NO_UPDATE_CHECK=1` to turn the checks off.
 
 ## How a game is made
 
@@ -82,7 +106,6 @@ VS Code and you get autocomplete and signatures for every `nova.*` function, and
 
 - For a game made another way: `nova editor mygame` (writes `.nova/nova.d.luau` and
   `.vscode/settings.json`; an existing settings file is kept and the needed lines printed).
-- After updating NOVA, run `nova editor mygame` again to refresh the definitions.
 - `nova check mygame` reports the same errors in the terminal (`--strict` for strict mode,
   or put `--!strict` at the top of a file).
 
@@ -108,7 +131,8 @@ next to the `.app`) overrides your files by path, scripts included.
 
 Give the exe your icon and version info in `conf.luau`: `icon = "icon.png"` (a square PNG,
 256x256 is ideal; it's also the window icon while you develop), `version = "1.2.0"`,
-`company` and `copyright`. Without an icon the exe keeps the NOVA one.
+`company` and `copyright`. Without an icon the exe keeps the NOVA one. On macOS the app's
+bundle identifier is `com.<organization>.<identity>` from the same file.
 
 Native code (Steam, Discord...) needs the CMake route: build your game against the NOVA
 engine source with `nova_add_lua_game()` (see the engine's README).

@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in NOVA doesn't work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Include error messages.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The smallest script, game folder or steps that show it.
+      placeholder: |
+        1. nova new test
+        2. add ... to main.luau
+        3. nova test
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: NOVA version
+      description: Output of `nova --version`, or the commit if you build from source.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Windows, macOS (Apple silicon), macOS (Intel), Linux, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: usage
+    attributes:
+      label: How you use NOVA
+      options: [Pure Luau (the nova runtime), C++ + Luau (extensions), Pure C++]
+  - type: textarea
+    id: log
+    attributes:
+      label: Log output
+      description: The terminal output of `nova <game>` (or a Debug build), if any.
+      render: text
