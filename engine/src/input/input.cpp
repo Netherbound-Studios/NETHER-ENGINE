@@ -11,30 +11,52 @@ namespace {
 constexpr f32 kTriggerDeadzone = 0.05f;
 constexpr f32 kActionThreshold = 0.5f;  // analog value at which an action counts as down
 
-// Held state plus this frame's edges for a set of buttons.
+// True while the app runs a fixed-timestep tick: edge queries then report
+// everything since the previous tick, so presses are never lost on frames that
+// run no tick (high refresh rates) or doubled on frames that run several.
+bool g_in_tick = false;
+
+// Held state plus edges for a set of buttons: per frame, and latched per tick.
 template <usize N>
 struct Buttons {
-    bool down[N]     = {};
-    bool pressed[N]  = {};
-    bool released[N] = {};
+    bool down[N]          = {};
+    bool pressed[N]       = {};
+    bool released[N]      = {};
+    bool repeated[N]      = {};  // pressed, or held long enough for the OS to auto-repeat
+    bool tick_pressed[N]  = {};
+    bool tick_released[N] = {};
+    bool tick_repeated[N] = {};
 
     void press(usize i) {
         if (i >= N) return;
-        if (!down[i]) pressed[i] = true;
+        if (!down[i]) {
+            pressed[i] = tick_pressed[i] = true;
+            repeated[i] = tick_repeated[i] = true;
+        }
         down[i] = true;
+    }
+    void repeat(usize i) {
+        if (i < N) repeated[i] = tick_repeated[i] = true;
     }
     void release(usize i) {
         if (i >= N) return;
-        if (down[i]) released[i] = true;
+        if (down[i]) released[i] = tick_released[i] = true;
         down[i] = false;
     }
     void clear_edges() {
         SDL_memset(pressed, 0, sizeof(pressed));
         SDL_memset(released, 0, sizeof(released));
+        SDL_memset(repeated, 0, sizeof(repeated));
+    }
+    void clear_tick_edges() {
+        SDL_memset(tick_pressed, 0, sizeof(tick_pressed));
+        SDL_memset(tick_released, 0, sizeof(tick_released));
+        SDL_memset(tick_repeated, 0, sizeof(tick_repeated));
     }
     bool is_down(usize i) const { return i < N && down[i]; }
-    bool is_pressed(usize i) const { return i < N && pressed[i]; }
-    bool is_released(usize i) const { return i < N && released[i]; }
+    bool is_pressed(usize i) const { return i < N && (g_in_tick ? tick_pressed[i] : pressed[i]); }
+    bool is_released(usize i) const { return i < N && (g_in_tick ? tick_released[i] : released[i]); }
+    bool is_repeated(usize i) const { return i < N && (g_in_tick ? tick_repeated[i] : repeated[i]); }
 };
 
 struct Pad {
@@ -51,6 +73,8 @@ struct DeviceState {
     f32                                             wheel          = 0.0f;
     Pad                                             pads[kMaxGamepads];
     f32                                             stick_deadzone = 0.15f;
+    Device                                          last_device    = Device::KeyboardMouse;
+    i32                                             last_pad       = -1;
 };
 
 DeviceState g;
@@ -174,10 +198,12 @@ struct Binding {
 };
 
 struct ActionState {
-    f32  value    = 0.0f;
-    bool down     = false;
-    bool pressed  = false;
-    bool released = false;
+    f32  value         = 0.0f;
+    bool down          = false;
+    bool pressed       = false;
+    bool released      = false;
+    bool tick_pressed  = false;  // latched until the next fixed tick ends
+    bool tick_released = false;
 };
 
 // state[0] is kAnyPlayer; state[1 + n] is player n.
@@ -262,6 +288,8 @@ void resolve_action(ActionDef& def) {
         s.down           = s.value >= kActionThreshold;
         s.pressed        = !was && (s.down || tap);
         s.released       = (was && !s.down) || (!was && !s.down && tap);
+        s.tick_pressed   = s.tick_pressed || s.pressed;
+        s.tick_released  = s.tick_released || s.released;
     }
 }
 
@@ -272,6 +300,7 @@ void resolve_action(ActionDef& def) {
 bool key_down(Key key) { return g.keys.is_down(static_cast<usize>(key)); }
 bool key_pressed(Key key) { return g.keys.is_pressed(static_cast<usize>(key)); }
 bool key_released(Key key) { return g.keys.is_released(static_cast<usize>(key)); }
+bool key_repeated(Key key) { return g.keys.is_repeated(static_cast<usize>(key)); }
 
 // ---- Mouse ----
 
@@ -299,6 +328,26 @@ const char* gamepad_name(i32 pad) {
     const char* name = p ? SDL_GetGamepadName(p->handle) : nullptr;
     return name ? name : "";
 }
+
+GamepadType gamepad_type(i32 pad) {
+    const Pad* p = pad_at(pad);
+    if (!p) return GamepadType::Unknown;
+    switch (SDL_GetGamepadType(p->handle)) {
+        case SDL_GAMEPAD_TYPE_XBOX360:
+        case SDL_GAMEPAD_TYPE_XBOXONE: return GamepadType::Xbox;
+        case SDL_GAMEPAD_TYPE_PS3:
+        case SDL_GAMEPAD_TYPE_PS4:
+        case SDL_GAMEPAD_TYPE_PS5: return GamepadType::PlayStation;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return GamepadType::Nintendo;
+        default: return GamepadType::Other;
+    }
+}
+
+Device last_device() { return g.last_device; }
+i32    last_gamepad() { return pad_at(g.last_pad) ? g.last_pad : -1; }
 
 bool gamepad_down(i32 pad, GamepadButton button) {
     return any_pad(pad, [&](const Pad& p) { return p.buttons.is_down(static_cast<usize>(button)); });
@@ -398,12 +447,12 @@ bool action_down(Action action, i32 player) {
 
 bool action_pressed(Action action, i32 player) {
     const ActionState* s = action_state(action, player);
-    return s && s->pressed;
+    return s && (g_in_tick ? s->tick_pressed : s->pressed);
 }
 
 bool action_released(Action action, i32 player) {
     const ActionState* s = action_state(action, player);
-    return s && s->released;
+    return s && (g_in_tick ? s->tick_released : s->released);
 }
 
 f32 action_value(Action action, i32 player) {
@@ -422,7 +471,12 @@ namespace detail {
 void handle_event(const SDL_Event& e) {
     switch (e.type) {
         case SDL_EVENT_KEY_DOWN:
-            if (!e.key.repeat) g.keys.press(static_cast<usize>(e.key.scancode));
+            if (e.key.repeat) {
+                g.keys.repeat(static_cast<usize>(e.key.scancode));
+            } else {
+                g.keys.press(static_cast<usize>(e.key.scancode));
+                g.last_device = Device::KeyboardMouse;
+            }
             break;
         case SDL_EVENT_KEY_UP:
             g.keys.release(static_cast<usize>(e.key.scancode));
@@ -430,6 +484,7 @@ void handle_event(const SDL_Event& e) {
 
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             g.mouse.press(e.button.button);
+            g.last_device = Device::KeyboardMouse;
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
             g.mouse.release(e.button.button);
@@ -456,7 +511,18 @@ void handle_event(const SDL_Event& e) {
             close_gamepad(e.gdevice.which);
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-            if (Pad* p = find_pad(e.gbutton.which)) p->buttons.press(e.gbutton.button);
+            if (Pad* p = find_pad(e.gbutton.which)) {
+                p->buttons.press(e.gbutton.button);
+                g.last_device = Device::Gamepad;
+                g.last_pad    = static_cast<i32>(p - g.pads);
+            }
+            break;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            // A real push (not stick drift) makes this pad the active device.
+            if (Pad* p = find_pad(e.gaxis.which); p && (e.gaxis.value > 16000 || e.gaxis.value < -16000)) {
+                g.last_device = Device::Gamepad;
+                g.last_pad    = static_cast<i32>(p - g.pads);
+            }
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
             if (Pad* p = find_pad(e.gbutton.which)) p->buttons.release(e.gbutton.button);
@@ -470,6 +536,18 @@ void handle_event(const SDL_Event& e) {
 void begin_frame() {
     for (i32 i = 0; i < g_action_count; ++i) {
         resolve_action(g_actions[i]);
+    }
+}
+
+void begin_tick() { g_in_tick = true; }
+
+void end_tick() {
+    g_in_tick = false;
+    g.keys.clear_tick_edges();
+    g.mouse.clear_tick_edges();
+    for (Pad& p : g.pads) p.buttons.clear_tick_edges();
+    for (i32 i = 0; i < g_action_count; ++i) {
+        for (ActionState& s : g_actions[i].state) s.tick_pressed = s.tick_released = false;
     }
 }
 
@@ -489,6 +567,7 @@ void shutdown() {
     }
     g              = {};
     g_action_count = 0;
+    g_in_tick      = false;
 }
 
 }  // namespace detail

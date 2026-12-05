@@ -16,10 +16,13 @@
 # executable with the game's name, icon and version, running FOLDER
 # (main.luau, conf.luau and assets).
 
-set(NOVA_ENTRY_SOURCE   ${CMAKE_CURRENT_LIST_DIR}/../engine/src/entry/main.cpp)
-set(NOVA_RUNTIME_SOURCE ${CMAKE_CURRENT_LIST_DIR}/../runtime/main.cpp)
-set(NOVA_DEFAULT_ICON   ${CMAKE_CURRENT_LIST_DIR}/../engine/resources/nova.ico)
-set(NOVA_RC_TEMPLATE    ${CMAKE_CURRENT_LIST_DIR}/nova_game.rc.in)
+# Cache (INTERNAL) so the functions below also work when called from a project
+# that pulls the engine in with add_subdirectory / FetchContent: functions run in
+# the caller's scope, where the engine's normal variables are not visible.
+set(NOVA_ENTRY_SOURCE   ${CMAKE_CURRENT_LIST_DIR}/../engine/src/entry/main.cpp CACHE INTERNAL "")
+set(NOVA_RUNTIME_SOURCE ${CMAKE_CURRENT_LIST_DIR}/../runtime/main.cpp CACHE INTERNAL "")
+set(NOVA_DEFAULT_ICON   ${CMAKE_CURRENT_LIST_DIR}/../engine/resources/nova.ico CACHE INTERNAL "")
+set(NOVA_RC_TEMPLATE    ${CMAKE_CURRENT_LIST_DIR}/nova_game.rc.in CACHE INTERNAL "")
 
 function(nova_add_game name)
     cmake_parse_arguments(ARG "" "ASSETS;PRODUCT;VERSION;COMPANY;COPYRIGHT;ICON" "SOURCES" ${ARGN})
@@ -38,6 +41,10 @@ function(nova_add_game name)
 
     add_executable(${name} ${ARG_SOURCES} ${NOVA_ENTRY_SOURCE})
     target_link_libraries(${name} PRIVATE nova::engine nova::options)
+
+    if(NOVA_STATIC_CRT)  # match the engine (the variable may not reach this scope)
+        set_target_properties(${name} PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
 
     set_target_properties(${name} PROPERTIES
         # Debug keeps a console window for logs; other configs are windowed apps.
@@ -80,4 +87,8 @@ function(nova_add_lua_game name)
     endif()
     nova_add_game(${name} SOURCES ${NOVA_RUNTIME_SOURCE} ASSETS ${ARG_FOLDER} ${ARG_UNPARSED_ARGUMENTS})
     target_link_libraries(${name} PRIVATE nova::lua)
+    # Debugging from Visual Studio runs the source folder itself (not the copy next
+    # to the exe): edits show up on F5-reload, and dev tools (nova.dev) can write there.
+    get_filename_component(folder_abs ${ARG_FOLDER} ABSOLUTE)
+    set_target_properties(${name} PROPERTIES VS_DEBUGGER_COMMAND_ARGUMENTS "\"${folder_abs}\"")
 endfunction()

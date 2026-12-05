@@ -6,6 +6,7 @@
 #include "input/input_internal.h"
 #include "nova/core/log.h"
 #include "nova/core/memory.h"
+#include "nova/core/save.h"
 
 #include <SDL3/SDL.h>
 
@@ -24,6 +25,9 @@ struct AppState {
     u64         frame        = 0;
     bool        quit         = false;
     bool        failed       = false;  // exit with a failure code
+    u64         tick         = 0;
+    f64         tick_accumulator = 0.0;
+    f32         tick_alpha   = 0.0f;
     bool        game_started = false;  // config.init succeeded, so shutdown must run
 };
 
@@ -41,6 +45,26 @@ SDL_Window* window() { return g_app.window; }
 f64 time_seconds() { return static_cast<f64>(SDL_GetTicksNS() - g_app.start_ns) / 1e9; }
 
 u64 frame_index() { return g_app.frame; }
+u64 tick_index() { return g_app.tick; }
+f32 tick_alpha() { return g_app.tick_alpha; }
+
+void set_fullscreen(bool on) {
+    if (g_app.window) SDL_SetWindowFullscreen(g_app.window, on);  // borderless desktop-sized
+}
+bool is_fullscreen() {
+    return g_app.window && (SDL_GetWindowFlags(g_app.window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+void set_window_min_size(i32 width, i32 height) {
+    if (g_app.window) SDL_SetWindowMinimumSize(g_app.window, width, height);
+}
+void set_window_title(const char* title) {
+    if (g_app.window && title) SDL_SetWindowTitle(g_app.window, title);
+}
+Vec2 window_size() {
+    int w = 0, h = 0;
+    if (g_app.window) SDL_GetWindowSizeInPixels(g_app.window, &w, &h);
+    return {static_cast<f32>(w), static_cast<f32>(h)};
+}
 
 namespace detail {
 
@@ -51,6 +75,7 @@ bool app_init(const AppConfig& config) {
     g_app.config = config;
 
     SDL_SetAppMetadata(config.title, nullptr, nullptr);
+    save::set_identity(config.organization, config.identity ? config.identity : config.title);
 #if NOVA_DEBUG
     SDL_SetLogPriorities(SDL_LOG_PRIORITY_DEBUG);
 #endif
@@ -103,6 +128,21 @@ SDL_AppResult app_iterate() {
     input::detail::begin_frame();
     if (cfg.update) {
         cfg.update(cfg.user, dt);
+    }
+
+    // Fixed timestep: the simulation advances in whole 1/fixed_hz steps whatever
+    // the display refresh rate. dt is already clamped, so a stall can't spiral.
+    if (cfg.fixed_update) {
+        const f64 step = 1.0 / static_cast<f64>(cfg.fixed_hz > 0.0f ? cfg.fixed_hz : 60.0f);
+        g_app.tick_accumulator += static_cast<f64>(dt);
+        while (g_app.tick_accumulator >= step && !g_app.quit) {
+            input::detail::begin_tick();
+            cfg.fixed_update(cfg.user);
+            input::detail::end_tick();
+            g_app.tick_accumulator -= step;
+            ++g_app.tick;
+        }
+        g_app.tick_alpha = static_cast<f32>(g_app.tick_accumulator / step);
     }
 
     gfx::Frame frame;

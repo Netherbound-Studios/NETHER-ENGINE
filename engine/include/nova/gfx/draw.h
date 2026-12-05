@@ -44,6 +44,16 @@ void end();
 void set_camera(const Camera2D& camera);
 void set_screen_space();  // pixels, (0,0) top-left; the default after begin()
 
+// How drawing combines with what's already in the target. Reset to Alpha by begin().
+enum class Blend : u8 {
+    Alpha,     // normal transparency
+    Additive,  // adds light: glows, sparks, lasers
+    Multiply,  // darkens: shadows, tinting
+    Opaque,    // overwrites, alpha included: copying a render target to the screen
+};
+void  set_blend(Blend blend);
+Blend blend();
+
 // Size in pixels of the current pass's target (the last one, outside a pass).
 Vec2 target_size();
 
@@ -71,6 +81,7 @@ void rect(Rect rect, gfx::Color color);
 void rect_outline(Rect rect, f32 thickness, gfx::Color color);
 void line(Vec2 a, Vec2 b, f32 thickness, gfx::Color color);
 void circle(Vec2 center, f32 radius, gfx::Color color, i32 segments = 32);
+void circle_outline(Vec2 center, f32 radius, f32 thickness, gfx::Color color, i32 segments = 32);  // ring centered on radius
 void triangle(Vec2 a, Vec2 b, Vec2 c, gfx::Color color);
 
 // Text (UTF-8). position is the top-left of the text box; '\n' starts a new

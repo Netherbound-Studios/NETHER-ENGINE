@@ -26,16 +26,18 @@ struct Batch {
     SDL_GPUTexture* texture;
     SDL_GPUSampler* sampler;
     u32             matrix;  // index into State::matrices
+    Blend           blend;
     u32             first_index;
     u32             index_count;
 };
 
 struct PipelineEntry {
     SDL_GPUTextureFormat     format;
+    Blend                    blend;
     SDL_GPUGraphicsPipeline* pipeline;
 };
 
-constexpr i32 kMaxPipelines      = 4;
+constexpr i32 kMaxPipelines      = 16;  // target formats x blend modes
 constexpr u32 kInitialBufferSize = 64 * 1024;
 
 struct State {
@@ -65,6 +67,7 @@ struct State {
     u32                   height      = 0;
     bool                  clear       = false;
     gfx::Color            clear_color = {};
+    Blend                 blend       = Blend::Alpha;
 
     Stats stats;
 };
@@ -76,24 +79,46 @@ u32 pack_color(gfx::Color c) {
     return byte(c.r) | (byte(c.g) << 8) | (byte(c.b) << 16) | (byte(c.a) << 24);
 }
 
-SDL_GPUGraphicsPipeline* get_pipeline(SDL_GPUTextureFormat format) {
+SDL_GPUGraphicsPipeline* get_pipeline(SDL_GPUTextureFormat format, Blend blend) {
     for (i32 i = 0; i < g.pipeline_count; ++i) {
-        if (g.pipelines[i].format == format) return g.pipelines[i].pipeline;
+        if (g.pipelines[i].format == format && g.pipelines[i].blend == blend) return g.pipelines[i].pipeline;
     }
     if (g.pipeline_count >= kMaxPipelines) {
-        NOVA_ERROR("draw: too many target formats");
+        NOVA_ERROR("draw: too many pipelines");
         return nullptr;
     }
 
     SDL_GPUColorTargetDescription target       = {};
     target.format                              = format;
-    target.blend_state.enable_blend            = true;
-    target.blend_state.src_color_blendfactor   = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
-    target.blend_state.dst_color_blendfactor   = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-    target.blend_state.color_blend_op          = SDL_GPU_BLENDOP_ADD;
-    target.blend_state.src_alpha_blendfactor   = SDL_GPU_BLENDFACTOR_ONE;
-    target.blend_state.dst_alpha_blendfactor   = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-    target.blend_state.alpha_blend_op          = SDL_GPU_BLENDOP_ADD;
+    SDL_GPUColorTargetBlendState& bs = target.blend_state;
+    bs.color_blend_op                = SDL_GPU_BLENDOP_ADD;
+    bs.alpha_blend_op                = SDL_GPU_BLENDOP_ADD;
+    switch (blend) {
+        case Blend::Alpha:  // straight alpha; dst alpha accumulates coverage
+            bs.enable_blend          = true;
+            bs.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+            bs.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+            bs.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+            bs.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+            break;
+        case Blend::Additive:  // light: color * alpha added, destination alpha kept
+            bs.enable_blend          = true;
+            bs.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+            bs.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+            bs.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+            bs.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+            break;
+        case Blend::Multiply:  // darken: destination * color
+            bs.enable_blend          = true;
+            bs.src_color_blendfactor = SDL_GPU_BLENDFACTOR_DST_COLOR;
+            bs.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+            bs.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+            bs.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+            break;
+        case Blend::Opaque:  // overwrite, alpha included (copying render targets)
+            bs.enable_blend = false;
+            break;
+    }
 
     SDL_GPUVertexBufferDescription buffer = {};
     buffer.slot                           = 0;
@@ -123,7 +148,7 @@ SDL_GPUGraphicsPipeline* get_pipeline(SDL_GPUTextureFormat format) {
         NOVA_ERROR("SDL_CreateGPUGraphicsPipeline failed: %s", SDL_GetError());
         return nullptr;
     }
-    g.pipelines[g.pipeline_count++] = {format, pipeline};
+    g.pipelines[g.pipeline_count++] = {format, blend, pipeline};
     return pipeline;
 }
 
@@ -193,15 +218,16 @@ void use_texture(SDL_GPUTexture* texture, SDL_GPUSampler* sampler) {
     const u32 matrix = g.matrices.size() - 1;
     if (!g.batches.empty()) {
         Batch& last = g.batches.back();
-        if (last.texture == texture && last.sampler == sampler && last.matrix == matrix) return;
+        if (last.texture == texture && last.sampler == sampler && last.matrix == matrix && last.blend == g.blend) return;
         if (last.index_count == 0) {  // nothing drawn with it yet: just retarget
             last.texture = texture;
             last.sampler = sampler;
             last.matrix  = matrix;
+            last.blend   = g.blend;
             return;
         }
     }
-    g.batches.push({texture, sampler, matrix, g.indices.size(), 0});
+    g.batches.push({texture, sampler, matrix, g.blend, g.indices.size(), 0});
 }
 
 bool use_white() {
@@ -272,6 +298,7 @@ void begin(gfx::Frame& frame, const Pass& pass) {
     g.indices.clear();
     g.batches.clear();
     g.matrices.clear();
+    g.blend = Blend::Alpha;
     set_screen_space();
 }
 
@@ -286,8 +313,6 @@ void end() {
     if (!g.target || !g.cmd) return;  // nothing to draw into (e.g. minimized window)
     if (g.vertices.empty() && !g.clear) return;
 
-    SDL_GPUGraphicsPipeline* pipeline = get_pipeline(g.format);
-    if (!pipeline) return;
     if (!g.vertices.empty() && !upload_geometry()) return;
 
     SDL_GPUColorTargetInfo target = {};
@@ -298,15 +323,22 @@ void end() {
 
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(g.cmd, &target, 1, nullptr);
     if (!g.vertices.empty()) {
-        SDL_BindGPUGraphicsPipeline(pass, pipeline);
         const SDL_GPUBufferBinding vertex_binding = {g.vbuf, 0};
         SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
         const SDL_GPUBufferBinding index_binding = {g.ibuf, 0};
         SDL_BindGPUIndexBuffer(pass, &index_binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
         u32 bound_matrix = 0xFFFFFFFFu;
+        SDL_GPUGraphicsPipeline* bound_pipeline = nullptr;
         for (const Batch& b : g.batches) {
             if (b.index_count == 0) continue;
+            SDL_GPUGraphicsPipeline* pipeline = get_pipeline(g.format, b.blend);
+            if (!pipeline) continue;
+            if (pipeline != bound_pipeline) {
+                SDL_BindGPUGraphicsPipeline(pass, pipeline);
+                bound_pipeline = pipeline;
+                bound_matrix   = 0xFFFFFFFFu;  // re-push uniforms after a pipeline switch
+            }
             if (b.matrix != bound_matrix) {
                 SDL_PushGPUVertexUniformData(g.cmd, 0, &g.matrices[b.matrix], sizeof(Mat4));
                 bound_matrix = b.matrix;
@@ -329,6 +361,9 @@ void set_camera(const Camera2D& camera) {
     }
     push_matrix(ortho(-hw, hw, hh, -hh) * camera_view(camera));
 }
+
+void set_blend(Blend blend) { g.blend = blend; }
+Blend blend() { return g.blend; }
 
 void set_screen_space() {
     if (g.width == 0 || g.height == 0) {
@@ -439,6 +474,36 @@ void circle(Vec2 center, f32 radius, gfx::Color color, i32 segments) {
         idx[i * 3 + 2] = base + 1 + (i + 1) % n;
     }
     g.batches.back().index_count += n * 3;
+}
+
+void circle_outline(Vec2 center, f32 radius, f32 thickness, gfx::Color color, i32 segments) {
+    if (!g.in_pass || radius <= 0.0f || thickness <= 0.0f || !use_white()) return;
+    if (segments < 3) segments = 3;
+    if (segments > 256) segments = 256;
+    const f32 outer = radius + thickness * 0.5f;
+    const f32 inner = radius > thickness * 0.5f ? radius - thickness * 0.5f : 0.0f;
+    const u32 n     = static_cast<u32>(segments);
+    const u32 rgba  = pack_color(color);
+    const u32 base  = g.vertices.size();
+    Vertex*   v     = g.vertices.push_n(n * 2);
+    for (u32 i = 0; i < n; ++i) {
+        const f32 angle = 2.0f * kPi * static_cast<f32>(i) / static_cast<f32>(n);
+        const f32 c = SDL_cosf(angle), s = SDL_sinf(angle);
+        v[i * 2]     = {center.x + c * outer, center.y + s * outer, 0.5f, 0.5f, rgba};
+        v[i * 2 + 1] = {center.x + c * inner, center.y + s * inner, 0.5f, 0.5f, rgba};
+    }
+    u32* idx = g.indices.push_n(n * 6);
+    for (u32 i = 0; i < n; ++i) {
+        const u32 o0 = base + i * 2, i0 = o0 + 1;
+        const u32 o1 = base + ((i + 1) % n) * 2, i1 = o1 + 1;
+        idx[i * 6 + 0] = o0;
+        idx[i * 6 + 1] = o1;
+        idx[i * 6 + 2] = i1;
+        idx[i * 6 + 3] = o0;
+        idx[i * 6 + 4] = i1;
+        idx[i * 6 + 5] = i0;
+    }
+    g.batches.back().index_count += n * 6;
 }
 
 void triangle(Vec2 a, Vec2 b, Vec2 c, gfx::Color color) {

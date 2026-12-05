@@ -131,6 +131,10 @@ int l_key_released(lua_State* L) {
     lua_pushboolean(L, input::key_released(arg_key(L, 1)));
     return 1;
 }
+int l_key_repeated(lua_State* L) {
+    lua_pushboolean(L, input::key_repeated(arg_key(L, 1)));
+    return 1;
+}
 int l_mouse_down(lua_State* L) {
     lua_pushboolean(L, input::mouse_down(arg_mouse(L, 1)));
     return 1;
@@ -172,6 +176,31 @@ int l_gamepad_connected(lua_State* L) {
 }
 int l_gamepad_name(lua_State* L) {
     lua_pushstring(L, input::gamepad_name(arg_player(L, 1)));
+    return 1;
+}
+
+// gamepad_type(player?) -> "xbox" | "playstation" | "nintendo" | "other" | nil
+// With no player: the pad used last.
+int l_gamepad_type(lua_State* L) {
+    const i32 pad = lua_isnoneornil(L, 1) ? input::last_gamepad() : arg_player(L, 1);
+    switch (input::gamepad_type(pad)) {
+        case input::GamepadType::Xbox: lua_pushstring(L, "xbox"); break;
+        case input::GamepadType::PlayStation: lua_pushstring(L, "playstation"); break;
+        case input::GamepadType::Nintendo: lua_pushstring(L, "nintendo"); break;
+        case input::GamepadType::Other: lua_pushstring(L, "other"); break;
+        default: lua_pushnil(L); break;
+    }
+    return 1;
+}
+
+// last_device() -> "keyboard" | "gamepad", plus the player (1..4) for a gamepad
+int l_last_device(lua_State* L) {
+    if (input::last_device() == input::Device::Gamepad && input::last_gamepad() >= 0) {
+        lua_pushstring(L, "gamepad");
+        lua_pushinteger(L, input::last_gamepad() + 1);
+        return 2;
+    }
+    lua_pushstring(L, "keyboard");
     return 1;
 }
 // gamepad_down(button, player?)
@@ -299,6 +328,7 @@ void open_input(lua_State* L) {
         {"key_down", l_key_down},
         {"key_pressed", l_key_pressed},
         {"key_released", l_key_released},
+        {"key_repeated", l_key_repeated},
         {"mouse_down", l_mouse_down},
         {"mouse_pressed", l_mouse_pressed},
         {"mouse_released", l_mouse_released},
@@ -308,6 +338,8 @@ void open_input(lua_State* L) {
         {"gamepad_count", l_gamepad_count},
         {"gamepad_connected", l_gamepad_connected},
         {"gamepad_name", l_gamepad_name},
+        {"gamepad_type", l_gamepad_type},
+        {"last_device", l_last_device},
         {"gamepad_down", l_gamepad_down},
         {"gamepad_pressed", l_gamepad_pressed},
         {"left_stick", l_left_stick},

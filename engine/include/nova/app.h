@@ -11,6 +11,7 @@
 //       return cfg;
 //   }
 
+#include "nova/core/math.h"
 #include "nova/core/types.h"
 #include "nova/gfx/gfx.h"
 
@@ -21,6 +22,9 @@ namespace nova {
 
 struct AppConfig {
     const char* title     = "NOVA";
+    // Where save::write puts player data: %APPDATA%/<organization>/<identity>/ on Windows.
+    const char* organization = "NOVA";
+    const char* identity     = nullptr;  // null = title
     i32         width     = 1280;
     i32         height    = 720;
     bool        resizable = true;
@@ -32,6 +36,11 @@ struct AppConfig {
     // All callbacks are optional.
     bool (*init)(void* user)                         = nullptr;  // return false to abort startup
     void (*update)(void* user, f32 dt)               = nullptr;  // dt in seconds
+    // Fixed-timestep simulation: called fixed_hz times per second of real time
+    // (0..n times per frame), before render. Input "pressed" queries inside it
+    // report presses since the previous tick.
+    void (*fixed_update)(void* user)                 = nullptr;
+    f32  fixed_hz                                    = 60.0f;
     void (*render)(void* user, gfx::Frame& frame)    = nullptr;
     void (*event)(void* user, const SDL_Event& e)    = nullptr;  // raw SDL events (prefer nova::input)
     void (*shutdown)(void* user)                     = nullptr;
@@ -41,6 +50,15 @@ void        request_quit(bool failure = false);  // failure: the process exits w
 SDL_Window* window();
 f64         time_seconds();  // seconds since startup
 u64         frame_index();
+u64         tick_index();  // fixed_update calls so far
+f32         tick_alpha();  // 0..1: how far real time is between the last tick and the next (for interpolation)
+
+// Window
+void set_fullscreen(bool on);  // borderless, desktop resolution
+bool is_fullscreen();
+void set_window_min_size(i32 width, i32 height);
+void set_window_title(const char* title);
+Vec2 window_size();  // pixels
 
 }  // namespace nova
 

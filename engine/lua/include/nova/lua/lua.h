@@ -60,16 +60,32 @@ bool compile(const char* source, usize size, const char* chunk_name, Array<u8>& 
              usize error_size);
 
 // Window settings from a game's conf.luau, which returns a table:
-//   return { title = "My Game", width = 1280, height = 720, resizable = true, vsync = true }
+//   return { title = "My Game", width = 1280, height = 720, resizable = true, vsync = true,
+//            min_width = 640, min_height = 360, tick_rate = 60,
+//            organization = "My Studio", identity = "MyGame" }
 // Runs in a throwaway VM before the engine starts (no nova API available).
 struct GameConfig {
-    char title[128] = "NOVA";
-    i32  width      = 1280;
-    i32  height     = 720;
-    bool resizable  = true;
-    bool vsync      = true;
+    char title[128]       = "NOVA";
+    char organization[64] = "NOVA";  // save data goes under organization/identity
+    char identity[128]    = "";      // "" = title
+    i32  width            = 1280;
+    i32  height           = 720;
+    i32  min_width        = 0;
+    i32  min_height       = 0;
+    bool resizable        = true;
+    bool vsync            = true;
+    f32  tick_rate        = 60.0f;   // nova.tick() calls per second
 };
 bool load_config(const char* asset_path, GameConfig& out);
+
+// Draws one frame: opens a pass on the window (cleared to background_color()),
+// calls nova.draw(), and closes whatever pass is open after it. Scripts switch
+// targets with nova.graphics.set_target. Returns false on a script error.
+bool draw_frame(gfx::Frame& frame);
+
+// Enables nova.dev.write_file into this folder (the game's source folder,
+// ending in a slash). The runtime sets it only when run on a folder. nullptr disables.
+void set_dev_root(const char* folder);
 
 // Background color scripts chose with nova.graphics.set_background (used by the runtime).
 gfx::Color background_color();

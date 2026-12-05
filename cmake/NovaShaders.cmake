@@ -14,9 +14,9 @@ set(NOVA_SHADERC "" CACHE FILEPATH "Use this prebuilt nova_shaderc instead of bu
 set(NOVA_PAK     "" CACHE FILEPATH "Prebuilt nova_pak (required when NOVA_SHADERC is set)")
 
 if(NOVA_SHADERC)
-    set(NOVA_SHADERC_EXE ${NOVA_SHADERC})
-    set(NOVA_PAK_EXE ${NOVA_PAK})
-    set(NOVA_SHADERC_TARGET "")
+    set(NOVA_SHADERC_EXE ${NOVA_SHADERC} CACHE INTERNAL "")
+    set(NOVA_PAK_EXE ${NOVA_PAK} CACHE INTERNAL "")
+    set(NOVA_SHADERC_TARGET "" CACHE INTERNAL "")
 else()
     if(CMAKE_HOST_WIN32)
         set(_host_exe_suffix .exe)
@@ -24,8 +24,8 @@ else()
         set(_host_exe_suffix "")
     endif()
     set(_tools_prefix ${CMAKE_BINARY_DIR}/host-tools)
-    set(NOVA_SHADERC_EXE ${_tools_prefix}/install/bin/nova_shaderc${_host_exe_suffix})
-    set(NOVA_PAK_EXE ${_tools_prefix}/install/bin/nova_pak${_host_exe_suffix})
+    set(NOVA_SHADERC_EXE ${_tools_prefix}/install/bin/nova_shaderc${_host_exe_suffix} CACHE INTERNAL "")
+    set(NOVA_PAK_EXE ${_tools_prefix}/install/bin/nova_pak${_host_exe_suffix} CACHE INTERNAL "")
 
     # Built for the host with its own configure step: no target toolchain file is
     # passed through, so this keeps working when the engine is cross-compiled.
@@ -40,7 +40,7 @@ else()
         BUILD_BYPRODUCTS ${NOVA_SHADERC_EXE} ${NOVA_PAK_EXE}
         USES_TERMINAL_BUILD ON
     )
-    set(NOVA_SHADERC_TARGET nova_host_tools)
+    set(NOVA_SHADERC_TARGET nova_host_tools CACHE INTERNAL "")
 endif()
 
 # ---- dxc (DXIL for Direct3D 12) ---------------------------------------------
@@ -63,10 +63,10 @@ endif()
 
 if(NOVA_DXC)
     message(STATUS "NOVA: DXIL shaders via ${NOVA_DXC}")
-    set(NOVA_SHADERS_DXIL 1)
+    set(NOVA_SHADERS_DXIL 1 CACHE INTERNAL "")
 else()
     message(STATUS "NOVA: dxc not found, building SPIR-V shaders only (no D3D12)")
-    set(NOVA_SHADERS_DXIL 0)
+    set(NOVA_SHADERS_DXIL 0 CACHE INTERNAL "")
 endif()
 
 function(nova_add_shaders target)

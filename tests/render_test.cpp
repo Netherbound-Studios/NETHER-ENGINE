@@ -351,6 +351,69 @@ NOVA_TEST(load_and_destroy_fonts) {
     CHECK(gfx::load_font_from_memory("nope", 4, 12.0f).id == 0);
 }
 
+NOVA_TEST(blend_modes) {
+    Array<u8> px;
+    render(g_target, {0.25f, 0.0f, 0.0f, 1.0f}, [] {
+        draw::set_blend(draw::Blend::Additive);
+        draw::rect({0, 0, 16, 64}, {1.0f, 0.0f, 0.0f, 0.5f});  // 64 + 128
+        draw::rect({0, 0, 8, 64}, {0.0f, 1.0f, 0.0f, 1.0f});
+        draw::set_blend(draw::Blend::Opaque);
+        draw::rect({16, 0, 16, 64}, {0.0f, 0.0f, 1.0f, 0.25f});  // replaces color and alpha
+        draw::set_blend(draw::Blend::Multiply);
+        draw::rect({32, 0, 16, 64}, {0.5f, 0.0f, 0.0f, 1.0f});  // 64 * 0.5
+        draw::set_blend(draw::Blend::Alpha);
+        draw::rect({48, 0, 16, 64}, {0.0f, 0.0f, 1.0f, 0.5f});
+    }, px);
+    CHECK(near(at(px, 12, 10), 192, 0, 0));
+    CHECK(near(at(px, 4, 10), 192, 255, 0));
+    CHECK(at(px, 4, 10).a == 255);  // additive keeps destination alpha
+    CHECK(near(at(px, 20, 10), 0, 0, 255));
+    CHECK(at(px, 20, 10).a >= 62 && at(px, 20, 10).a <= 66);
+    CHECK(near(at(px, 36, 10), 32, 0, 0));
+    CHECK(near(at(px, 52, 10), 32, 0, 128));
+    CHECK(draw::blend() == draw::Blend::Alpha);
+}
+
+NOVA_TEST(begin_resets_blend) {
+    Array<u8> px;
+    render(g_target, gfx::kBlack, [] { draw::set_blend(draw::Blend::Additive); }, px);
+    render(g_target, gfx::kBlack, [] { CHECK(draw::blend() == draw::Blend::Alpha); }, px);
+}
+
+NOVA_TEST(texture_wrap_repeat) {
+    const gfx::Texture tex = make_quad_texture();
+    Array<u8>          px;
+    auto               draw_tiled = [&] {
+        draw::Sprite s;
+        s.texture = tex;
+        s.source  = {0, 0, 4, 4};  // twice the texture: tiles when repeating
+        s.size    = {32, 32};      // 8 px per texel
+        draw::sprite(s);
+    };
+    gfx::set_texture_sampling(tex, gfx::Filter::Nearest, gfx::Wrap::Repeat);
+    render(g_target, gfx::kBlack, draw_tiled, px);
+    CHECK(near(at(px, 4, 4), 255, 0, 0));
+    CHECK(near(at(px, 12, 4), 0, 255, 0));
+    CHECK(near(at(px, 20, 4), 255, 0, 0));  // tiled again
+    CHECK(near(at(px, 28, 28), 255, 255, 255));
+
+    gfx::set_texture_sampling(tex, gfx::Filter::Nearest, gfx::Wrap::Clamp);
+    render(g_target, gfx::kBlack, draw_tiled, px);
+    CHECK(near(at(px, 20, 4), 0, 255, 0));  // edge texel stretched
+    gfx::destroy_texture(tex);
+}
+
+NOVA_TEST(decode_image_matches_texture_load) {
+    Array<u8> file;
+    CHECK(fs::read_file(NOVA_TEST_PNG_PATH, file));
+    Array<u8> rgba;
+    u32       w = 0, h = 0;
+    CHECK(gfx::decode_image(file.data(), file.size(), rgba, w, h));
+    CHECK(w > 0 && h > 0 && rgba.size() == w * h * 4);
+    CHECK(!gfx::decode_image(file.data(), 8, rgba, w, h));  // truncated
+    CHECK(rgba.empty());
+}
+
 int main(int, char**) {
     if (!SDL_Init(SDL_INIT_VIDEO) || !gfx::detail::init(nullptr, false)) {
         printf("render_test: no GPU available (%s), skipping\n", SDL_GetError());

@@ -14,6 +14,8 @@ namespace nova::input::detail {
 void handle_event(const SDL_Event& event);
 void begin_frame();
 void end_frame();
+void begin_tick();  // edge queries switch to tick-latched edges
+void end_tick();    // clears them
 void shutdown();
 
 }  // namespace nova::input::detail

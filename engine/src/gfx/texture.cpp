@@ -13,6 +13,7 @@ struct Slot {
     u32             width         = 0;
     u32             height        = 0;
     Filter          filter        = Filter::Linear;
+    Wrap            wrap          = Wrap::Clamp;
     bool            render_target = false;
     bool            used          = false;
     u16             generation    = 1;
@@ -20,7 +21,7 @@ struct Slot {
 
 Array<Slot>     g_slots;
 Array<u32>      g_free;
-SDL_GPUSampler* g_samplers[2] = {};  // indexed by Filter
+SDL_GPUSampler* g_samplers[4] = {};  // indexed by sampler_index(filter, wrap)
 Texture         g_white;
 
 Slot* lookup(Texture t) {
@@ -31,14 +32,16 @@ Slot* lookup(Texture t) {
     return &s;
 }
 
-SDL_GPUSampler* make_sampler(SDL_GPUFilter filter) {
+int sampler_index(Filter f, Wrap w) { return static_cast<int>(f) * 2 + static_cast<int>(w); }
+
+SDL_GPUSampler* make_sampler(SDL_GPUFilter filter, SDL_GPUSamplerAddressMode address) {
     SDL_GPUSamplerCreateInfo info = {};
     info.min_filter               = filter;
     info.mag_filter               = filter;
     info.mipmap_mode              = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-    info.address_mode_u           = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-    info.address_mode_v           = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-    info.address_mode_w           = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    info.address_mode_u           = address;
+    info.address_mode_v           = address;
+    info.address_mode_w           = address;
     SDL_GPUSampler* sampler       = SDL_CreateGPUSampler(device(), &info);
     if (!sampler) NOVA_ERROR("SDL_CreateGPUSampler failed: %s", SDL_GetError());
     return sampler;
@@ -126,9 +129,36 @@ Texture create_texture(const TextureDesc& desc) {
     s.width         = desc.width;
     s.height        = desc.height;
     s.filter        = desc.filter;
+    s.wrap          = desc.wrap;
     s.render_target = desc.render_target;
     s.used          = true;
     return {(static_cast<u32>(s.generation) << 16) | (index + 1)};
+}
+
+bool decode_image(const void* data, usize size, Array<u8>& out_rgba, u32& width, u32& height) {
+    out_rgba.clear();
+    width = height = 0;
+    if (!data || size == 0 || size > 0x7FFFFFFF) return false;
+    int            w = 0, h = 0, channels = 0;
+    unsigned char* pixels = stbi_load_from_memory(static_cast<const unsigned char*>(data), static_cast<int>(size),
+                                                  &w, &h, &channels, 4);
+    if (!pixels) {
+        NOVA_ERROR("image decode failed: %s", stbi_failure_reason());
+        return false;
+    }
+    width  = static_cast<u32>(w);
+    height = static_cast<u32>(h);
+    out_rgba.resize(width * height * 4);
+    SDL_memcpy(out_rgba.data(), pixels, out_rgba.size());
+    stbi_image_free(pixels);
+    return true;
+}
+
+void set_texture_sampling(Texture texture, Filter filter, Wrap wrap) {
+    if (Slot* s = lookup(texture)) {
+        s->filter = filter;
+        s->wrap   = wrap;
+    }
 }
 
 Texture load_texture_from_memory(const void* data, usize size, Filter filter) {
@@ -234,9 +264,16 @@ bool download_texture(Texture texture, Array<u8>& out_pixels) {
 namespace detail {
 
 bool textures_init() {
-    g_samplers[static_cast<int>(Filter::Linear)]  = make_sampler(SDL_GPU_FILTER_LINEAR);
-    g_samplers[static_cast<int>(Filter::Nearest)] = make_sampler(SDL_GPU_FILTER_NEAREST);
-    if (!g_samplers[0] || !g_samplers[1]) return false;
+    for (int fi = 0; fi < 2; ++fi) {
+        for (int wi = 0; wi < 2; ++wi) {
+            const auto f = static_cast<Filter>(fi);
+            const auto w = static_cast<Wrap>(wi);
+            g_samplers[sampler_index(f, w)] =
+                make_sampler(f == Filter::Linear ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST,
+                             w == Wrap::Repeat ? SDL_GPU_SAMPLERADDRESSMODE_REPEAT : SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
+            if (!g_samplers[sampler_index(f, w)]) return false;
+        }
+    }
 
     const u32   white_pixel = 0xFFFFFFFFu;
     TextureDesc desc;
@@ -274,7 +311,7 @@ SDL_GPUTexture* texture_gpu(Texture texture) {
 
 SDL_GPUSampler* texture_sampler(Texture texture) {
     const Slot* s = lookup(texture);
-    return s ? g_samplers[static_cast<int>(s->filter)] : nullptr;
+    return s ? g_samplers[sampler_index(s->filter, s->wrap)] : nullptr;
 }
 
 bool texture_is_render_target(Texture texture) {

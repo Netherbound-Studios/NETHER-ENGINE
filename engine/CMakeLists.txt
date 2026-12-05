@@ -4,6 +4,7 @@ add_library(nova_engine STATIC
     src/audio/stb_vorbis_impl.c
     src/core/fs.cpp
     src/core/memory.cpp
+    src/core/save.cpp
     src/gfx/draw.cpp
     src/gfx/font.cpp
     src/gfx/gfx.cpp

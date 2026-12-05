@@ -6,6 +6,9 @@
 // settings), plus any assets. Without a folder argument, the runtime looks for
 // a "game" folder next to the executable, then for "assets".
 //
+// nova.update(dt) runs once per frame; nova.tick() at a fixed rate (conf tick_rate,
+// default 60/s) for deterministic gameplay; nova.draw() renders.
+//
 // Dev conveniences: F5 reloads all scripts; a script error shows an error
 // screen instead of closing the game. With --frames N, the runtime quits after
 // N frames and exits with a failure code if a script error happened (for CI).
@@ -39,6 +42,9 @@ void stop_scripts() {
 }
 
 bool on_init(void*) {
+    if (g_rt.config.min_width > 0 && g_rt.config.min_height > 0) {
+        set_window_min_size(g_rt.config.min_width, g_rt.config.min_height);
+    }
     start_scripts();  // errors show on the error screen
     return true;
 }
@@ -57,6 +63,12 @@ void on_update(void*, f32 dt) {
     }
 }
 
+// Fixed-rate simulation step: nova.tick() runs config.tick_rate times per
+// second (60 by default) whatever the display refresh rate.
+void on_tick(void*) {
+    if (!g_rt.failed && lua::has_callback("tick") && !lua::call("tick")) g_rt.failed = true;
+}
+
 void draw_error_screen() {
     const Vec2 size = draw::target_size();
     draw::rect({0, 0, size.x, size.y}, gfx::rgba(0x1a0c10ff));
@@ -66,13 +78,12 @@ void draw_error_screen() {
 }
 
 void on_render(void*, gfx::Frame& frame) {
-    draw::begin(frame, {.clear = true, .clear_color = lua::background_color()});
-    if (!g_rt.failed && !lua::call("draw")) g_rt.failed = true;
+    if (!g_rt.failed && !lua::draw_frame(frame)) g_rt.failed = true;
     if (g_rt.failed) {
-        draw::set_screen_space();
+        draw::begin(frame, {.clear = true, .clear_color = gfx::kBlack});
         draw_error_screen();
+        draw::end();
     }
-    draw::end();
 }
 
 void on_shutdown(void*) { stop_scripts(); }
@@ -99,6 +110,7 @@ bool choose_game_folder(const char* arg) {
         }
         fs::unmount_all();  // an explicit folder replaces any data.pak/mods next to the exe
         fs::set_asset_root(g_rt.root);
+        lua::set_dev_root(g_rt.root);  // dev tools may write into the source folder
         return true;
     }
     if (fs::asset_exists("main.luau")) return true;
@@ -139,6 +151,10 @@ AppConfig nova_main(int argc, char** argv) {
     cfg.vsync     = g_rt.config.vsync;
     cfg.init      = on_init;
     cfg.update    = on_update;
+    cfg.fixed_update = on_tick;
+    cfg.fixed_hz  = g_rt.config.tick_rate;
+    cfg.organization = g_rt.config.organization;
+    cfg.identity  = g_rt.config.identity[0] ? g_rt.config.identity : nullptr;
     cfg.render    = on_render;
     cfg.shutdown  = on_shutdown;
     return cfg;

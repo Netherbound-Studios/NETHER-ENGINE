@@ -230,6 +230,62 @@ NOVA_TEST(no_gamepads_is_safe) {
     frame([&] { CHECK(action_value(move) == 0.0f); });
 }
 
+// With a fixed timestep, presses are latched until a tick consumes them: a frame
+// that runs no tick (high refresh rate) must not lose a press, and a frame that
+// runs two ticks must not report it twice.
+NOVA_TEST(tick_latched_presses) {
+    reset();
+    const Action fire = action("fire");
+    bind(fire, Key::Space);
+
+    key_event(Key::Space, true);
+    frame([] {});  // a frame with no tick: the frame edge is gone after it
+    frame([&] {
+        CHECK(!key_pressed(Key::Space));  // frame view: old news
+        detail::begin_tick();
+        CHECK(key_pressed(Key::Space));  // tick view: still unseen by any tick
+        CHECK(action_pressed(fire));
+        detail::end_tick();
+        detail::begin_tick();  // second tick in the same frame
+        CHECK(!key_pressed(Key::Space));
+        CHECK(!action_pressed(fire));
+        CHECK(key_down(Key::Space));
+        detail::end_tick();
+    });
+
+    key_event(Key::Space, false);
+    frame([&] {
+        detail::begin_tick();
+        CHECK(key_released(Key::Space));
+        CHECK(action_released(fire));
+        detail::end_tick();
+    });
+}
+
+NOVA_TEST(key_repeat) {
+    reset();
+    key_event(Key::Down, true);
+    frame([] {
+        CHECK(key_pressed(Key::Down));
+        CHECK(key_repeated(Key::Down));
+    });
+    frame([] { CHECK(!key_repeated(Key::Down)); });  // held, no OS repeat yet
+    key_event(Key::Down, true, /*repeat=*/true);
+    frame([] {
+        CHECK(key_repeated(Key::Down));
+        CHECK(!key_pressed(Key::Down));  // repeats are not presses
+    });
+}
+
+NOVA_TEST(last_device_follows_keyboard) {
+    reset();
+    CHECK(last_device() == Device::KeyboardMouse);
+    CHECK(last_gamepad() == -1);
+    CHECK(gamepad_type(0) == GamepadType::Unknown);
+    mouse_button_event(MouseButton::Left, true);
+    CHECK(last_device() == Device::KeyboardMouse);
+}
+
 int main() {
     const int result = nova_test::run_all();
     detail::shutdown();

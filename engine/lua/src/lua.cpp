@@ -150,6 +150,7 @@ bool init() {
     detail::open_graphics(g_game);
     detail::open_input(g_game);
     detail::open_audio(g_game);
+    detail::open_system(g_game);
     clear_error();
     return true;
 }
@@ -163,6 +164,7 @@ void shutdown() {
     g_thread_ref = LUA_NOREF;
     detail::release_graphics();
     detail::release_audio();
+    detail::release_system();
 }
 
 bool initialized() { return g_main != nullptr; }
@@ -285,6 +287,15 @@ bool load_config(const char* asset_path, GameConfig& out) {
         out.height    = static_cast<i32>(detail::field_f32(L, -1, "height", static_cast<f32>(out.height)));
         out.resizable = detail::field_bool(L, -1, "resizable", out.resizable);
         out.vsync     = detail::field_bool(L, -1, "vsync", out.vsync);
+        out.min_width = static_cast<i32>(detail::field_f32(L, -1, "min_width", 0.0f));
+        out.min_height = static_cast<i32>(detail::field_f32(L, -1, "min_height", 0.0f));
+        out.tick_rate = SDL_clamp(detail::field_f32(L, -1, "tick_rate", out.tick_rate), 1.0f, 1000.0f);
+        lua_getfield(L, -1, "organization");
+        if (lua_isstring(L, -1)) SDL_strlcpy(out.organization, lua_tostring(L, -1), sizeof(out.organization));
+        lua_pop(L, 1);
+        lua_getfield(L, -1, "identity");
+        if (lua_isstring(L, -1)) SDL_strlcpy(out.identity, lua_tostring(L, -1), sizeof(out.identity));
+        lua_pop(L, 1);
         out.width     = SDL_clamp(out.width, 160, 16384);
         out.height    = SDL_clamp(out.height, 120, 16384);
     }

@@ -25,10 +25,17 @@ enum class Filter : u8 {
     Nearest,  // crisp pixels (pixel art)
 };
 
+// What sampling outside 0..1 does (sprite source rects past the texture edge).
+enum class Wrap : u8 {
+    Clamp,   // stretch the edge pixels
+    Repeat,  // tile: scrolling backgrounds, noise overlays
+};
+
 struct TextureDesc {
     u32         width         = 0;
     u32         height        = 0;
     Filter      filter        = Filter::Linear;
+    Wrap        wrap          = Wrap::Clamp;
     bool        render_target = false;    // can be drawn into with draw::begin
     const void* pixels        = nullptr;  // optional RGBA8, width * height * 4 bytes
 };
@@ -38,6 +45,13 @@ Texture create_texture(const TextureDesc& desc);
 // PNG / JPEG / TGA / BMP, from the asset folder or from memory.
 Texture load_texture(const char* asset_path, Filter filter = Filter::Linear);
 Texture load_texture_from_memory(const void* data, usize size, Filter filter = Filter::Linear);
+
+// Changes how an existing texture is sampled.
+void set_texture_sampling(Texture texture, Filter filter, Wrap wrap = Wrap::Clamp);
+
+// Decodes PNG / JPEG / TGA / BMP to RGBA8 on the CPU (row 0 = top), e.g. to edit
+// pixels before create_texture. Logs and returns false on failure.
+bool decode_image(const void* data, usize size, Array<u8>& out_rgba, u32& width, u32& height);
 
 // Replaces all pixels (RGBA8, width * height * 4 bytes).
 bool update_texture(Texture texture, const void* pixels);

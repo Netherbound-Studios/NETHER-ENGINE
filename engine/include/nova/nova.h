@@ -9,6 +9,7 @@
 #include "nova/core/memory.h"
 #include "nova/core/array.h"
 #include "nova/core/fs.h"
+#include "nova/core/save.h"
 #include "nova/gfx/gfx.h"
 #include "nova/gfx/texture.h"
 #include "nova/gfx/font.h"

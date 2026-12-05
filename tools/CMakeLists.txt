@@ -30,6 +30,7 @@ FetchContent_Declare(glslang
     URL      https://github.com/KhronosGroup/glslang/archive/refs/tags/16.7.0.tar.gz
     URL_HASH SHA256=68b6beb0d4575fdac61b0530a46a427993543124f751fd08954048b4bf6ec04e
     DOWNLOAD_EXTRACT_TIMESTAMP ON
+    SYSTEM  # its headers are third-party: no /W4 warnings from them
 )
 FetchContent_MakeAvailable(glslang)
 

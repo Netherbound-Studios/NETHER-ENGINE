@@ -19,6 +19,8 @@
 // pressed  = went down this frame
 // released = went up this frame
 // A tap that goes down and up between two frames still reports pressed.
+// Inside a fixed-timestep tick (AppConfig::fixed_update), pressed and released
+// mean "since the previous tick" instead, so no press is lost or seen twice.
 
 #include "nova/core/math.h"
 #include "nova/core/types.h"
@@ -106,6 +108,7 @@ enum class Key : u16 {
 bool key_down(Key key);
 bool key_pressed(Key key);
 bool key_released(Key key);
+bool key_repeated(Key key);  // pressed, or auto-repeating while held (text fields, menu scrolling)
 
 // ---- Mouse ------------------------------------------------------------------
 
@@ -163,6 +166,15 @@ enum class GamepadAxis : u8 {
 bool        gamepad_connected(i32 pad);
 i32         gamepad_count();
 const char* gamepad_name(i32 pad);  // "" if not connected
+
+enum class GamepadType : u8 { Unknown, Xbox, PlayStation, Nintendo, Other };
+GamepadType gamepad_type(i32 pad);  // for button prompts
+
+// The device the player touched last (a key or click, or a pad button or real stick push).
+// Use it to switch on-screen prompts between keyboard and gamepad glyphs.
+enum class Device : u8 { KeyboardMouse, Gamepad };
+Device last_device();
+i32    last_gamepad();  // slot of the pad used last, or -1
 
 bool gamepad_down(i32 pad, GamepadButton button);
 bool gamepad_pressed(i32 pad, GamepadButton button);

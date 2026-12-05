@@ -19,8 +19,12 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 
-option(NOVA_BUILD_GAMES "Build the games under games/" ON)
-option(NOVA_BUILD_TESTS "Build the engine tests under tests/" ON)
+# Used as a dependency (FetchContent / add_subdirectory from a game's repo), only
+# the libraries and the CMake functions are built; the engine's own games, tests
+# and the standalone runtime default to off.
+option(NOVA_BUILD_GAMES   "Build the games under games/" ${PROJECT_IS_TOP_LEVEL})
+option(NOVA_BUILD_TESTS   "Build the engine tests under tests/" ${PROJECT_IS_TOP_LEVEL})
+option(NOVA_BUILD_RUNTIME "Build the standalone nova runtime exe" ${PROJECT_IS_TOP_LEVEL})
 
 include(NovaOptions)       # compiler flags shared by engine + games (no exceptions / RTTI)
 include(NovaDependencies)  # SDL3 and other third-party code
@@ -31,7 +35,9 @@ include(NovaPackage)      # nova_package(): dist folder + zip
 
 add_subdirectory(engine)
 add_subdirectory(engine/lua)
-add_subdirectory(runtime)
+if(NOVA_BUILD_RUNTIME OR NOVA_BUILD_TESTS)
+    add_subdirectory(runtime)
+endif()
 
 if(NOVA_BUILD_GAMES)
     add_subdirectory(games/sandbox)

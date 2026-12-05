@@ -70,7 +70,7 @@ add_library(nova::stb ALIAS nova_stb)
 target_include_directories(nova_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
 # ---- Third-party notices shipped with every packaged game -------------------
-set(NOVA_THIRD_PARTY_NOTICES ${CMAKE_BINARY_DIR}/THIRD_PARTY_NOTICES.txt)
+set(NOVA_THIRD_PARTY_NOTICES ${CMAKE_BINARY_DIR}/THIRD_PARTY_NOTICES.txt CACHE INTERNAL "")
 set(_notices "This program uses the following third-party software.\n")
 foreach(_entry
         "SDL 3 (zlib license)|${sdl3_SOURCE_DIR}/LICENSE.txt"

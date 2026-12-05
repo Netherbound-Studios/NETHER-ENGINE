@@ -20,8 +20,10 @@ void open_core(lua_State* L);      // nova.*, print, require
 void open_graphics(lua_State* L);  // nova.graphics
 void open_input(lua_State* L);     // nova.input
 void open_audio(lua_State* L);     // nova.audio
+void open_system(lua_State* L);    // nova.window, nova.save, nova.dev, tick queries
 void release_graphics();  // frees textures and fonts scripts loaded, resets state
 void release_audio();     // frees sounds scripts loaded, stops their voices
+void release_system();
 
 // Loads a chunk (source or bytecode) onto L's stack as a function.
 // Returns 0 on success; otherwise pushes an error message and returns nonzero.

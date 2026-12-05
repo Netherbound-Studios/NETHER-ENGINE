@@ -36,3 +36,29 @@ endif()
 target_compile_definitions(nova_options INTERFACE
     $<$<CONFIG:Debug>:NOVA_DEBUG=1>
 )
+
+target_compile_features(nova_options INTERFACE cxx_std_20)
+
+# nova_project_defaults()
+#
+# For a game that pulls the engine in as a dependency (FetchContent /
+# add_subdirectory): call it in the game's top-level CMakeLists after the engine
+# is available. A macro, so it sets the game's own scope like the engine's root
+# CMakeLists sets the engine's: no /EHsc or /GR in the default flags (nova::options
+# turns exceptions and RTTI off), the static MSVC runtime, and executables in
+# build/<preset>/bin/<Config>/.
+macro(nova_project_defaults)
+    if(MSVC)
+        string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+        string(REPLACE "/GR" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+    endif()
+    set(CMAKE_CXX_STANDARD 20)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+    if(NOVA_STATIC_CRT)
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
+    if(NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+        set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+    endif()
+endmacro()

@@ -15,8 +15,9 @@
 # Players can drop mods into a "mods" folder next to the exe: each subfolder or
 # .pak there overrides files from data.pak (see nova/core/fs.h).
 
-set(NOVA_PACKAGE_DIR ${PROJECT_SOURCE_DIR}/dist CACHE PATH "Where nova_package() writes dist folders")
-set(_nova_check_config ${CMAKE_CURRENT_LIST_DIR}/nova_package_check.cmake)
+# CMAKE_SOURCE_DIR: the top-level project, i.e. the game's repo when the engine is a dependency.
+set(NOVA_PACKAGE_DIR ${CMAKE_SOURCE_DIR}/dist CACHE PATH "Where nova_package() writes dist folders")
+set(_nova_check_config ${CMAKE_CURRENT_LIST_DIR}/nova_package_check.cmake CACHE INTERNAL "")
 
 function(nova_package target)
     cmake_parse_arguments(ARG "" "" "EXCLUDE" ${ARGN})

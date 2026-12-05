@@ -7,6 +7,7 @@
 #include "nova/gfx/draw.h"
 #include "nova/gfx/font.h"
 #include "nova/gfx/texture.h"
+#include "nova/core/fs.h"
 
 namespace nova::lua {
 namespace {
@@ -17,6 +18,19 @@ Array<u32>     g_fonts;
 gfx::Color     g_background = gfx::rgba(0x101420ff);
 draw::Camera2D g_camera;
 bool           g_world = false;  // camera active (vs screen space)
+
+// Frame being drawn (inside lua::draw_frame) and its pass state.
+gfx::Frame* g_frame = nullptr;
+
+// Scratch memory for pixel data, kept at module level: bindings may longjmp, so
+// nothing with a destructor may live on their stack (see lua_internal.h).
+Array<u8> g_scratch_file;
+Array<u8> g_scratch_pixels;
+
+gfx::Wrap arg_wrap(lua_State* L, int i) {
+    static const char* const kWraps[] = {"clamp", "repeat", nullptr};
+    return luaL_checkoption(L, i, "clamp", kWraps) == 1 ? gfx::Wrap::Repeat : gfx::Wrap::Clamp;
+}
 
 gfx::Filter arg_filter(lua_State* L, int i) {
     static const char* const kFilters[] = {"linear", "nearest", nullptr};
@@ -98,6 +112,120 @@ int l_measure_text(lua_State* L) {
     return 2;
 }
 
+// new_texture(w, h, {pixels = buffer, filter = "nearest", wrap = "repeat", target = true}?)
+// pixels: a buffer of w * h * 4 bytes, RGBA, row 0 at the top.
+int l_new_texture(lua_State* L) {
+    const int w = luaL_checkinteger(L, 1);
+    const int h = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, w > 0 && h > 0 && w <= 8192 && h <= 8192, 1, "size must be 1..8192");
+    gfx::TextureDesc desc;
+    desc.width  = static_cast<u32>(w);
+    desc.height = static_cast<u32>(h);
+    desc.filter = gfx::Filter::Nearest;
+    if (lua_istable(L, 3)) {
+        lua_getfield(L, 3, "filter");
+        desc.filter = arg_filter(L, lua_gettop(L));
+        lua_getfield(L, 3, "wrap");
+        desc.wrap = arg_wrap(L, lua_gettop(L));
+        lua_pop(L, 2);
+        desc.render_target = detail::field_bool(L, 3, "target", false);
+        lua_getfield(L, 3, "pixels");
+        if (!lua_isnil(L, -1)) {
+            size_t len = 0;
+            void*  buf = lua_tobuffer(L, -1, &len);
+            if (!buf) luaL_argerror(L, 3, "pixels must be a buffer");
+            if (len != static_cast<size_t>(w) * static_cast<size_t>(h) * 4) luaL_argerror(L, 3, "pixels must be w * h * 4 bytes");
+            desc.pixels = buf;
+        }
+        lua_pop(L, 1);  // the buffer stays alive: it's still referenced by the options table
+    } else if (!lua_isnoneornil(L, 3)) {
+        luaL_typeerror(L, 3, "table");
+    }
+    const gfx::Texture t = gfx::create_texture(desc);
+    if (t.id != 0) g_textures.push(t.id);
+    lua_pushnumber(L, t.id);
+    return 1;
+}
+
+// update_texture(texture, buffer): replaces all pixels.
+int l_update_texture(lua_State* L) {
+    const gfx::Texture t   = {detail::arg_handle(L, 1)};
+    size_t             len = 0;
+    void*              buf = lua_tobuffer(L, 2, &len);
+    if (!buf) luaL_typeerror(L, 2, "buffer");
+    const size_t need = static_cast<size_t>(gfx::texture_width(t)) * gfx::texture_height(t) * 4;
+    if (need != 0 && len == need) gfx::update_texture(t, buf);
+    lua_pushboolean(L, need != 0 && len == need);
+    return 1;
+}
+
+// set_sampling(texture, filter, wrap)
+int l_set_sampling(lua_State* L) {
+    const gfx::Texture t = {detail::arg_handle(L, 1)};
+    gfx::set_texture_sampling(t, arg_filter(L, 2), arg_wrap(L, 3));
+    return 0;
+}
+
+// load_image(path) -> buffer, w, h  (RGBA, row 0 at the top), or nil
+int l_load_image(lua_State* L) {
+    const char* path = luaL_checkstring(L, 1);
+    u32         w = 0, h = 0;
+    const bool  ok = fs::read_asset(path, g_scratch_file) &&
+                    gfx::decode_image(g_scratch_file.data(), g_scratch_file.size(), g_scratch_pixels, w, h);
+    g_scratch_file.reset();
+    if (!ok) {
+        g_scratch_pixels.reset();
+        lua_pushnil(L);
+        return 1;
+    }
+    void* buf = lua_newbuffer(L, g_scratch_pixels.size());
+    SDL_memcpy(buf, g_scratch_pixels.data(), g_scratch_pixels.size());
+    g_scratch_pixels.reset();
+    lua_pushinteger(L, static_cast<int>(w));
+    lua_pushinteger(L, static_cast<int>(h));
+    return 3;
+}
+
+// read_texture(texture) -> buffer, w, h. Stalls the GPU: for load time, not per frame.
+int l_read_texture(lua_State* L) {
+    const gfx::Texture t = {detail::arg_handle(L, 1)};
+    const u32          w = gfx::texture_width(t), h = gfx::texture_height(t);
+    if (w == 0 || !gfx::download_texture(t, g_scratch_pixels)) {
+        g_scratch_pixels.reset();
+        lua_pushnil(L);
+        return 1;
+    }
+    void* buf = lua_newbuffer(L, g_scratch_pixels.size());
+    SDL_memcpy(buf, g_scratch_pixels.data(), g_scratch_pixels.size());
+    g_scratch_pixels.reset();
+    lua_pushinteger(L, static_cast<int>(w));
+    lua_pushinteger(L, static_cast<int>(h));
+    return 3;
+}
+
+// set_target(texture | nil, clear_color?): draw into a render-target texture
+// (made with new_texture(w, h, {target = true})), or back to the window with nil.
+// Only inside nova.draw. With a clear color the target is cleared first.
+int l_set_target(lua_State* L) {
+    const gfx::Texture target = lua_isnoneornil(L, 1) ? gfx::Texture{} : gfx::Texture{detail::arg_handle(L, 1)};
+    draw::Pass         pass;
+    pass.target = target;
+    pass.clear  = !lua_isnoneornil(L, 2);
+    if (pass.clear) pass.clear_color = detail::arg_color(L, 2, gfx::kBlack);
+    if (!g_frame) return 0;
+    draw::end();
+    draw::begin(*g_frame, pass);
+    g_world = false;
+    return 0;
+}
+
+// set_blend("alpha" | "additive" | "multiply" | "opaque")
+int l_set_blend(lua_State* L) {
+    static const char* const kModes[] = {"alpha", "additive", "multiply", "opaque", nullptr};
+    draw::set_blend(static_cast<draw::Blend>(luaL_checkoption(L, 1, "alpha", kModes)));
+    return 0;
+}
+
 // ---- frame state ----
 
 int l_width(lua_State* L) {
@@ -169,6 +297,13 @@ int l_line(lua_State* L) {
 }
 
 // circle(x, y, radius, color?, segments?)
+// circle_outline(x, y, radius, color?, thickness = 1, segments = 32)
+int l_circle_outline(lua_State* L) {
+    draw::circle_outline({detail::arg_f32(L, 1), detail::arg_f32(L, 2)}, detail::arg_f32(L, 3), detail::opt_f32(L, 5, 1.0),
+                         detail::arg_color(L, 4, gfx::kWhite), luaL_optinteger(L, 6, 32));
+    return 0;
+}
+
 int l_circle(lua_State* L) {
     draw::circle({detail::arg_f32(L, 1), detail::arg_f32(L, 2)}, detail::arg_f32(L, 3),
                  detail::arg_color(L, 4, gfx::kWhite), luaL_optinteger(L, 5, 32));
@@ -183,6 +318,22 @@ int l_triangle(lua_State* L) {
 }
 
 // sprite(texture, x, y, options?)
+// blit(texture, x, y, w, h, sx?, sy?, sw?, sh?, color?): a stretched sprite with no
+// options table, for hot paths (fonts, tiles, particles). Source rect in texture
+// pixels; omitted = the whole texture.
+int l_blit(lua_State* L) {
+    draw::Sprite s;
+    s.texture  = {detail::arg_handle(L, 1)};
+    s.position = {detail::arg_f32(L, 2), detail::arg_f32(L, 3)};
+    s.size     = {detail::arg_f32(L, 4), detail::arg_f32(L, 5)};
+    if (!lua_isnoneornil(L, 6)) {
+        s.source = {detail::arg_f32(L, 6), detail::arg_f32(L, 7), detail::arg_f32(L, 8), detail::arg_f32(L, 9)};
+    }
+    s.color = detail::arg_color(L, 10, gfx::kWhite);
+    draw::sprite(s);
+    return 0;
+}
+
 // options: w, h, sx, sy, sw, sh (source rect), ox, oy (origin 0..1), rotation,
 //          color, flip_x, flip_y
 int l_sprite(lua_State* L) {
@@ -229,6 +380,16 @@ int l_rgba(lua_State* L) {
 }  // namespace
 
 gfx::Color background_color() { return g_background; }
+
+bool draw_frame(gfx::Frame& frame) {
+    draw::begin(frame, {.clear = true, .clear_color = g_background});
+    g_frame       = &frame;
+    g_world       = false;
+    const bool ok = call("draw");
+    g_frame       = nullptr;
+    draw::end();
+    return ok;
+}
 
 namespace detail {
 
@@ -279,6 +440,15 @@ void open_graphics(lua_State* L) {
         {"sprite", l_sprite},
         {"text", l_text},
         {"rgba", l_rgba},
+        {"blit", l_blit},
+        {"circle_outline", l_circle_outline},
+        {"new_texture", l_new_texture},
+        {"update_texture", l_update_texture},
+        {"set_sampling", l_set_sampling},
+        {"load_image", l_load_image},
+        {"read_texture", l_read_texture},
+        {"set_target", l_set_target},
+        {"set_blend", l_set_blend},
         {nullptr, nullptr},
     };
     lua_getglobal(L, "nova");
@@ -292,6 +462,8 @@ void release_graphics() {
     for (u32 id : g_fonts) gfx::destroy_font({id});
     g_textures.reset();
     g_fonts.reset();
+    g_scratch_file.reset();
+    g_scratch_pixels.reset();
     g_background = gfx::rgba(0x101420ff);
     g_camera     = {};
     g_world      = false;

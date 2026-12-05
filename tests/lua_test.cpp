@@ -176,6 +176,140 @@ NOVA_TEST(precompiled_files_load_like_source) {
     fs::set_asset_root(nullptr);
 }
 
+NOVA_TEST(save_round_trip) {
+    save::set_identity("NOVA", "nova_lua_test");
+    CHECK(lua::init());
+    CHECK(lua::run_string("assert(nova.save.write('sub/slot.json', '{\"hp\":3}'))\n"
+                          "assert(nova.save.exists('sub/slot.json'))\n"
+                          "local b = buffer.create(3) buffer.writeu8(b, 1, 0)\n"
+                          "assert(nova.save.write('raw.bin', b))\n"
+                          "assert(#nova.save.read('raw.bin') == 3)\n"
+                          "text = nova.save.read('sub/slot.json')\n"
+                          "missing = nova.save.read('nope.json') == nil\n"
+                          "assert(nova.save.remove('sub/slot.json'))\n"
+                          "assert(nova.save.remove('raw.bin'))\n"
+                          "gone = not nova.save.exists('sub/slot.json')\n"
+                          "escape = nova.save.write('../evil.txt', 'x')\n"
+                          "folder = nova.save.folder()"));
+    lua_State* L = lua::state();
+    lua_getglobal(L, "text");
+    CHECK(SDL_strcmp(lua_tostring(L, -1), "{\"hp\":3}") == 0);
+    lua_getglobal(L, "missing");
+    CHECK(lua_toboolean(L, -1));
+    lua_getglobal(L, "gone");
+    CHECK(lua_toboolean(L, -1));
+    lua_getglobal(L, "escape");
+    CHECK(!lua_toboolean(L, -1));
+    lua_getglobal(L, "folder");
+    CHECK(SDL_strstr(lua_tostring(L, -1), "nova_lua_test") != nullptr);
+    lua_pop(L, 5);
+    lua::shutdown();
+}
+
+NOVA_TEST(dev_write_only_when_enabled) {
+    CHECK(lua::init());
+    CHECK(lua::run_string("a = nova.dev.enabled() or nova.dev.write_file('x.txt', 'x')"));
+    CHECK(global_number("a") == 0.0);  // false
+    lua::shutdown();
+
+    char root[1024];
+    SDL_snprintf(root, sizeof(root), "%s/", NOVA_TEST_TMP_DIR);
+    lua::set_dev_root(root);
+    CHECK(lua::init());
+    CHECK(lua::run_string("ok = nova.dev.write_file('dev_out.json', '{}')\n"
+                          "bad = nova.dev.write_file('../dev_out.json', '{}')"));
+    lua_State* L = lua::state();
+    lua_getglobal(L, "ok");
+    CHECK(lua_toboolean(L, -1));
+    lua_getglobal(L, "bad");
+    CHECK(!lua_toboolean(L, -1));
+    lua_pop(L, 2);
+    lua::shutdown();
+    lua::set_dev_root(nullptr);
+
+    char path[1100];
+    SDL_snprintf(path, sizeof(path), "%sdev_out.json", root);
+    Array<u8> bytes;
+    CHECK(fs::read_file(path, bytes) && bytes.size() == 2);
+    SDL_RemovePath(path);
+}
+
+NOVA_TEST(dev_write_creates_folders_and_getenv_is_dev_only) {
+    SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NOVA_LUA_TEST_VAR", "hello", true);
+    CHECK(lua::init());
+    CHECK(lua::run_string("off = nova.dev.getenv('NOVA_LUA_TEST_VAR') == nil"));
+    lua_State* L = lua::state();
+    lua_getglobal(L, "off");
+    CHECK(lua_toboolean(L, -1));  // shipped games never see the environment
+    lua_pop(L, 1);
+    lua::shutdown();
+
+    char root[1024];
+    SDL_snprintf(root, sizeof(root), "%s/", NOVA_TEST_TMP_DIR);
+    lua::set_dev_root(root);
+    CHECK(lua::init());
+    CHECK(lua::run_string("v = nova.dev.getenv('NOVA_LUA_TEST_VAR')\n"
+                          "missing = nova.dev.getenv('NOVA_LUA_TEST_NOT_SET') == nil\n"
+                          "ok = nova.dev.write_file('dev_dir/sub/out.bin', buffer.create(3))"));
+    L = lua::state();
+    lua_getglobal(L, "v");
+    CHECK(lua_isstring(L, -1) && SDL_strcmp(lua_tostring(L, -1), "hello") == 0);
+    lua_getglobal(L, "missing");
+    CHECK(lua_toboolean(L, -1));
+    lua_getglobal(L, "ok");
+    CHECK(lua_toboolean(L, -1));
+    lua_pop(L, 3);
+    lua::shutdown();
+    lua::set_dev_root(nullptr);
+
+    char path[1100];
+    SDL_snprintf(path, sizeof(path), "%sdev_dir/sub/out.bin", root);
+    Array<u8> bytes;
+    CHECK(fs::read_file(path, bytes) && bytes.size() == 3);
+    SDL_RemovePath(path);
+    SDL_snprintf(path, sizeof(path), "%sdev_dir/sub", root);
+    SDL_RemovePath(path);
+    SDL_snprintf(path, sizeof(path), "%sdev_dir", root);
+    SDL_RemovePath(path);
+}
+
+NOVA_TEST(fs_reads_game_files) {
+    fs::set_asset_root(NOVA_TEST_LUA_GAME_DIR);
+    CHECK(lua::init());
+    CHECK(lua::run_string("has = nova.fs.exists('conf.luau')\n"
+                          "text = nova.fs.read('conf.luau')\n"
+                          "none = nova.fs.read('nope.txt') == nil and not nova.fs.exists('nope.txt')"));
+    lua_State* L = lua::state();
+    lua_getglobal(L, "has");
+    CHECK(lua_toboolean(L, -1));
+    lua_getglobal(L, "text");
+    CHECK(lua_isstring(L, -1) && SDL_strstr(lua_tostring(L, -1), "return") != nullptr);
+    lua_getglobal(L, "none");
+    CHECK(lua_toboolean(L, -1));
+    lua_pop(L, 3);
+    lua::shutdown();
+}
+
+NOVA_TEST(load_image_gives_rgba_buffer) {
+    fs::set_asset_root(NOVA_TEST_LUA_GAME_DIR);
+    CHECK(lua::init());
+    CHECK(lua::run_string("local b, w, h = nova.graphics.load_image('gfx/ship.png')\n"
+                          "ok = buffer.len(b) == w * h * 4 and w > 0\n"
+                          "none = nova.graphics.load_image('nope.png') == nil"));
+    lua_State* L = lua::state();
+    lua_getglobal(L, "ok");
+    CHECK(lua_toboolean(L, -1));
+    lua_getglobal(L, "none");
+    CHECK(lua_toboolean(L, -1));
+    lua_pop(L, 2);
+    // Argument errors are script errors, not crashes.
+    CHECK(!lua::run_string("nova.graphics.new_texture(0, 4)"));
+    CHECK(!lua::run_string("nova.graphics.new_texture(2, 2, {pixels = buffer.create(3)})"));
+    CHECK(!lua::run_string("nova.graphics.set_blend('glow')"));
+    CHECK(lua::run_string("nova.graphics.set_target(nil)"));  // outside draw: no-op
+    lua::shutdown();
+}
+
 NOVA_TEST(no_leaks_after_shutdown) {
     const i64 before = mem::live_allocations();
     CHECK(lua::init());
