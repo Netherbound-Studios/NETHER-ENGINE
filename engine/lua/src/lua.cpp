@@ -151,6 +151,7 @@ bool init() {
     detail::open_input(g_game);
     detail::open_audio(g_game);
     detail::open_system(g_game);
+    detail::open_extensions(g_game);
     clear_error();
     return true;
 }

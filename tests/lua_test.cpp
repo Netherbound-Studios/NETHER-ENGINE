@@ -3,6 +3,7 @@
 
 #include "test.h"
 
+#include "nova/lua/extension.h"
 #include "nova/lua/lua.h"
 #include "nova/nova.h"
 
@@ -307,6 +308,100 @@ NOVA_TEST(load_image_gives_rgba_buffer) {
     CHECK(!lua::run_string("nova.graphics.new_texture(2, 2, {pixels = buffer.create(3)})"));
     CHECK(!lua::run_string("nova.graphics.set_blend('glow')"));
     CHECK(lua::run_string("nova.graphics.set_target(nil)"));  // outside draw: no-op
+    lua::shutdown();
+}
+
+// ---- extensions
+
+namespace {
+
+int g_ext_updates   = 0;
+int g_ext_shutdowns = 0;
+int g_ext_order     = 0;  // which extension shut down last: 1 = "good", 2 = "second"
+
+int l_ext_add(lua_State* L) {
+    lua_pushnumber(L, luaL_checknumber(L, 1) + luaL_checknumber(L, 2));
+    return 1;
+}
+const lua::ExtFunction kExtFunctions[] = {{"add", l_ext_add}, {nullptr, nullptr}};
+
+lua::Extension make_ext(const char* name) {
+    lua::Extension e;
+    e.name = name;
+    return e;
+}
+
+}  // namespace
+
+NOVA_TEST(extensions_appear_in_nova_ext) {
+    lua::Extension good = make_ext("good");
+    good.functions      = kExtFunctions;
+    good.init           = [] { return true; };
+    good.open           = [](lua_State* L) {
+        lua_pushinteger(L, 7);
+        lua_setfield(L, -2, "VERSION");
+        lua_pushinteger(L, 99);  // left on the stack on purpose: the engine must cope
+    };
+    good.update   = [](f32) { ++g_ext_updates; };
+    good.shutdown = [] {
+        ++g_ext_shutdowns;
+        g_ext_order = 1;
+    };
+    lua::Extension failing = make_ext("failing");
+    failing.functions      = kExtFunctions;
+    failing.init           = [] { return false; };
+    failing.shutdown       = [] { ++g_ext_shutdowns; };  // never started: never shut down
+    lua::Extension second  = make_ext("second");
+    second.shutdown        = [] {
+        ++g_ext_shutdowns;
+        g_ext_order = 2;
+    };
+
+    lua::register_extension(good);
+    lua::register_extension(failing);
+    lua::register_extension(second);
+    lua::register_extension(good);                  // duplicate: rejected
+    lua::register_extension(make_ext("bad name"));  // not an identifier: rejected
+    lua::extensions_init();
+    CHECK(lua::extension_active("good"));
+    CHECK(!lua::extension_active("failing"));
+    CHECK(lua::extension_active("second"));
+    CHECK(!lua::extension_active("bad name"));
+
+    // the tables exist on every VM start (startup and F5 reloads)
+    for (int run = 0; run < 2; ++run) {
+        CHECK(lua::init());
+        CHECK(lua::run_string("sum = nova.ext.good.add(2, 3)\n"
+                              "version = nova.ext.good.VERSION\n"
+                              "missing = nova.ext.failing == nil and nova.ext.nope == nil\n"
+                              "empty = type(nova.ext.second) == 'table'"));
+        CHECK(global_number("sum") == 5.0);
+        CHECK(global_number("version") == 7.0);
+        lua_State* L = lua::state();
+        lua_getglobal(L, "missing");
+        CHECK(lua_toboolean(L, -1));
+        lua_getglobal(L, "empty");
+        CHECK(lua_toboolean(L, -1));
+        lua_pop(L, 2);
+        CHECK(!lua::run_string("nova.ext.good.add('x')"));  // bad args: a script error, not a crash
+        lua::shutdown();
+    }
+
+    lua::extensions_update(0.016f);
+    lua::extensions_update(0.016f);
+    CHECK(g_ext_updates == 2);
+    lua::extensions_shutdown();
+    CHECK(g_ext_shutdowns == 2);  // good + second, not the failed one
+    CHECK(g_ext_order == 1);      // reverse order: "good" (registered first) shuts down last
+    CHECK(!lua::extension_active("good"));
+
+    // after shutdown the registry is empty: nova.ext is an empty table
+    CHECK(lua::init());
+    CHECK(lua::run_string("none = next(nova.ext) == nil"));
+    lua_State* L = lua::state();
+    lua_getglobal(L, "none");
+    CHECK(lua_toboolean(L, -1));
+    lua_pop(L, 1);
     lua::shutdown();
 }
 

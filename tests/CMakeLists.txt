@@ -31,3 +31,10 @@ add_test(NAME lua_render COMMAND nova_runtime ${CMAKE_CURRENT_SOURCE_DIR}/lua_re
 
 nova_add_test(fs_test fs_test.cpp)
 target_compile_definitions(fs_test PRIVATE NOVA_TEST_TMP_DIR="${CMAKE_CURRENT_BINARY_DIR}/fs_tmp/")
+
+# Native extensions end to end: one built into a Lua game, one for a platform that
+# doesn't exist (left out; the script checks it is nil).
+nova_add_extension(sample SOURCES ext_game/sample_ext.cpp)
+nova_add_extension(nowhere SOURCES ext_game/nowhere_ext.cpp PLATFORMS NoSuchSystem)
+nova_add_lua_game(ext_game FOLDER ext_game/game EXTENSIONS sample nowhere)
+add_test(NAME ext_game COMMAND ext_game ${CMAKE_CURRENT_SOURCE_DIR}/ext_game/game --frames 30)

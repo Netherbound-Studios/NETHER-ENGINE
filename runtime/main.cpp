@@ -9,16 +9,23 @@
 // nova.update(dt) runs once per frame; nova.tick() at a fixed rate (conf tick_rate,
 // default 60/s) for deterministic gameplay; nova.draw() renders.
 //
+// Native extensions listed in nova_add_lua_game(... EXTENSIONS ...) start before
+// the scripts and appear to them as nova.ext.<name> (see nova/lua/extension.h).
+//
 // Dev conveniences: F5 reloads all scripts; a script error shows an error
 // screen instead of closing the game. With --frames N, the runtime quits after
 // N frames and exits with a failure code if a script error happened (for CI).
 
+#include "nova/lua/extension.h"
 #include "nova/lua/lua.h"
 #include "nova/nova.h"
 
 #include <SDL3/SDL_filesystem.h>
 
 using namespace nova;
+
+// Generated per game by nova_link_extensions(): registers its native extensions.
+void nova_register_extensions();
 
 namespace {
 
@@ -45,7 +52,8 @@ bool on_init(void*) {
     if (g_rt.config.min_width > 0 && g_rt.config.min_height > 0) {
         set_window_min_size(g_rt.config.min_width, g_rt.config.min_height);
     }
-    start_scripts();  // errors show on the error screen
+    lua::extensions_init();  // before the scripts, so nova.ext is filled in
+    start_scripts();         // errors show on the error screen
     return true;
 }
 
@@ -56,6 +64,7 @@ void on_update(void*, f32 dt) {
         lua::clear_error();
         start_scripts();
     }
+    lua::extensions_update(dt);
     if (!g_rt.failed && !lua::call("update", static_cast<f64>(dt))) g_rt.failed = true;
 
     if (g_rt.frames_limit && nova::frame_index() + 1 >= g_rt.frames_limit) {
@@ -86,7 +95,10 @@ void on_render(void*, gfx::Frame& frame) {
     }
 }
 
-void on_shutdown(void*) { stop_scripts(); }
+void on_shutdown(void*) {
+    stop_scripts();
+    lua::extensions_shutdown();
+}
 
 bool file_exists(const char* path) {
     SDL_PathInfo info;
@@ -136,6 +148,8 @@ AppConfig nova_main(int argc, char** argv) {
             folder = argv[i];
         }
     }
+
+    nova_register_extensions();
 
     AppConfig cfg;
     if (!choose_game_folder(folder)) {
