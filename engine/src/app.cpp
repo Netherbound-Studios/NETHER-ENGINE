@@ -29,6 +29,7 @@ struct AppState {
     f64         tick_accumulator = 0.0;
     f32         tick_alpha   = 0.0f;
     bool        game_started = false;  // config.init succeeded, so shutdown must run
+    bool        tool_run     = false;  // AppConfig::exit_code: nova_main already finished
 };
 
 AppState g_app;
@@ -70,9 +71,13 @@ namespace detail {
 
 void early_init() { fs::detail::mount_defaults(); }
 
-bool app_init(const AppConfig& config) {
+SDL_AppResult app_init(const AppConfig& config) {
     g_app        = {};
     g_app.config = config;
+    if (config.exit_code >= 0) {  // a command-line tool run: no window, no shutdown log
+        g_app.tool_run = true;
+        return config.exit_code == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
+    }
 
     SDL_SetAppMetadata(config.title, nullptr, nullptr);
     save::set_identity(config.organization, config.identity ? config.identity : config.title);
@@ -82,7 +87,7 @@ bool app_init(const AppConfig& config) {
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         NOVA_ERROR("SDL_Init failed: %s", SDL_GetError());
-        return false;
+        return SDL_APP_FAILURE;
     }
 
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -92,11 +97,11 @@ bool app_init(const AppConfig& config) {
     g_app.window = SDL_CreateWindow(config.title, config.width, config.height, flags);
     if (!g_app.window) {
         NOVA_ERROR("SDL_CreateWindow failed: %s", SDL_GetError());
-        return false;
+        return SDL_APP_FAILURE;
     }
 
     if (!gfx::detail::init(g_app.window, config.vsync)) {
-        return false;
+        return SDL_APP_FAILURE;
     }
     audio::detail::init(/*open_device=*/true);  // never fatal: runs silently without a device
 
@@ -105,10 +110,10 @@ bool app_init(const AppConfig& config) {
 
     if (config.init && !config.init(config.user)) {
         NOVA_ERROR("game init failed");
-        return false;
+        return SDL_APP_FAILURE;
     }
     g_app.game_started = true;
-    return true;
+    return SDL_APP_CONTINUE;
 }
 
 SDL_AppResult app_iterate() {
@@ -191,7 +196,7 @@ void app_quit(SDL_AppResult result) {
     if (leaks != 0) {
         NOVA_WARN("%lld allocation(s) still live at shutdown", static_cast<long long>(leaks));
     }
-    NOVA_INFO("shutdown (%s) after %llu frames", result == SDL_APP_FAILURE ? "failure" : "ok",
+    if (!g_app.tool_run) NOVA_INFO("shutdown (%s) after %llu frames", result == SDL_APP_FAILURE ? "failure" : "ok",
               static_cast<unsigned long long>(g_app.frame));
     // SDL_Quit() is called by SDL after this returns.
 }

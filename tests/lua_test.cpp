@@ -135,7 +135,7 @@ NOVA_TEST(bytecode_round_trip) {
     CHECK(bytecode.size() > 0);
 
     CHECK(!lua::compile("local = 1", 9, "bad.luau", bytecode, error, sizeof(error)));
-    CHECK(SDL_strstr(error, "bad.luau") != nullptr);
+    CHECK(SDL_strstr(error, "bad.luau:1:") != nullptr);
 
     // Load the precompiled chunk through the same path the runtime uses.
     CHECK(lua::compile(source, SDL_strlen(source), "answer.luau", bytecode, error, sizeof(error)));
@@ -403,6 +403,50 @@ NOVA_TEST(extensions_appear_in_nova_ext) {
     CHECK(lua_toboolean(L, -1));
     lua_pop(L, 1);
     lua::shutdown();
+}
+
+// Every function scripts can call has an entry in docs/lua-api.md ("nova.graphics.rect(").
+NOVA_TEST(every_api_function_is_documented) {
+    size_t doc_size = 0;
+    char*  doc      = static_cast<char*>(SDL_LoadFile(NOVA_TEST_LUA_API_DOC, &doc_size));
+    CHECK(doc != nullptr);
+    if (!doc) return;
+
+    CHECK(lua::init());
+    CHECK(lua::run_string(R"(
+        local names = {}
+        for k, v in nova do
+            if type(v) == "function" then
+                table.insert(names, `nova.{k}(`)
+            elseif type(v) == "table" and k ~= "ext" then
+                for f, fn in v do
+                    if type(fn) == "function" then table.insert(names, `nova.{k}.{f}(`) end
+                end
+            end
+        end
+        api_names = table.concat(names, "\n")
+        api_count = #names
+    )"));
+    CHECK(global_number("api_count") > 90);
+    lua_State* L = lua::state();
+    lua_getglobal(L, "api_names");
+    const char* names   = lua_tostring(L, -1);
+    int         missing = 0;
+    for (const char* line = names; line && *line;) {
+        const char* end = SDL_strchr(line, '\n');
+        const usize len = end ? static_cast<usize>(end - line) : SDL_strlen(line);
+        char        name[128];
+        SDL_snprintf(name, sizeof(name), "%.*s", static_cast<int>(len), line);
+        if (!SDL_strstr(doc, name)) {
+            printf("  undocumented: %s...) (add it to docs/lua-api.md)\n", name);
+            ++missing;
+        }
+        line = end ? end + 1 : nullptr;
+    }
+    lua_pop(L, 1);
+    CHECK(missing == 0);
+    lua::shutdown();
+    SDL_free(doc);
 }
 
 NOVA_TEST(no_leaks_after_shutdown) {

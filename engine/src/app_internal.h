@@ -10,7 +10,7 @@
 namespace nova::detail {
 
 void          early_init();  // before nova_main(): mounts data.pak and mods
-bool          app_init(const AppConfig& config);
+SDL_AppResult app_init(const AppConfig& config);  // CONTINUE, or SUCCESS/FAILURE to exit
 SDL_AppResult app_iterate();
 SDL_AppResult app_event(const SDL_Event& event);
 void          app_quit(SDL_AppResult result);

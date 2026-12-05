@@ -44,6 +44,10 @@ struct AppConfig {
     void (*render)(void* user, gfx::Frame& frame)    = nullptr;
     void (*event)(void* user, const SDL_Event& e)    = nullptr;  // raw SDL events (prefer nova::input)
     void (*shutdown)(void* user)                     = nullptr;
+
+    // For command-line tools (e.g. "nova new"): nova_main did all the work itself.
+    // 0 or more = open no window, exit at once (0 = success, else failure).
+    i32 exit_code = -1;
 };
 
 void        request_quit(bool failure = false);  // failure: the process exits with a nonzero code

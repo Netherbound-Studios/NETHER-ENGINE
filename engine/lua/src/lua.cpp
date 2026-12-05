@@ -242,7 +242,8 @@ bool compile(const char* source, usize size, const char* chunk_name, Array<u8>& 
     // A failed compile yields a blob starting with 0 followed by the message.
     if (bytecode_size == 0 || bytecode[0] == 0) {
         if (error && error_size) {
-            SDL_snprintf(error, error_size, "%s:%.*s", chunk_name, static_cast<int>(bytecode_size > 1 ? bytecode_size - 1 : 0),
+            // Luau's message starts with ":<line>:"
+            SDL_snprintf(error, error_size, "%s%.*s", chunk_name, static_cast<int>(bytecode_size > 1 ? bytecode_size - 1 : 0),
                          bytecode + 1);
         }
         free(bytecode);

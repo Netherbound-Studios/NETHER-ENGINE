@@ -1,0 +1,55 @@
+# Builds and tests the engine on every push and pull request. A tag vX.Y.Z also
+# packages the runtime (nova.exe + nova_player.exe + docs + demo) and publishes it
+# as a GitHub release: the download Lua developers start from.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write  # creating releases on tags
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the project version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version=$(grep -oP 'project\(NovaEngine VERSION \K[0-9.]+' CMakeLists.txt)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match CMakeLists.txt version $version"; exit 1
+          fi
+
+      - name: Configure
+        run: cmake --preset vs2022
+
+      - name: Build
+        run: cmake --build --preset vs-release
+
+      # CI machines have no GPU: tests that open a window are left out (render_test
+      # skips itself). Run the full suite locally after renderer changes.
+      - name: Test
+        run: ctest --test-dir build/vs2022 -C Release --output-on-failure -E "lua_demo|lua_render|ext_game|runtime_new_runs|runtime_packaged_runs"
+
+      - name: Package the runtime
+        run: cmake --build --preset vs-release --target package_runtime
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-runtime-windows-x64
+          path: dist/NOVA-*-windows-x64/
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/NOVA-*-windows-x64.zip --title "NOVA $GITHUB_REF_NAME" --generate-notes

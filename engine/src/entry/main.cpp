@@ -14,7 +14,7 @@
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     *appstate = nullptr;
     nova::detail::early_init();
-    return nova::detail::app_init(nova_main(argc, argv)) ? SDL_APP_CONTINUE : SDL_APP_FAILURE;
+    return nova::detail::app_init(nova_main(argc, argv));
 }
 
 SDL_AppResult SDL_AppIterate(void*) { return nova::detail::app_iterate(); }

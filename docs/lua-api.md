@@ -1,0 +1,481 @@
+# NOVA Lua API reference
+
+Everything a game script can call. Scripts are [Luau](https://luau.org) (Lua 5.1 plus
+types, `+=`, string interpolation `` `{x}` `` and more), interpreted, never JIT-compiled.
+
+A game is a folder with `main.luau` (required), `conf.luau` (optional) and its assets.
+Run it with `nova <folder>`; see [README](../README.md) for the workflow.
+
+- [Conventions](#conventions)
+- [conf.luau](#confluau)
+- [Callbacks](#callbacks)
+- [nova](#nova): time, frames, quit, log, `print`, `require`
+- [nova.graphics](#novagraphics): textures, fonts, drawing, camera, render targets
+- [nova.input](#novainput): keyboard, mouse, gamepads, actions
+- [nova.audio](#novaaudio): sounds, music, buses
+- [nova.window](#novawindow)
+- [nova.save](#novasave): player data
+- [nova.fs](#novafs): reading game files
+- [nova.dev](#novadev): development-only helpers
+- [nova.ext](#novaext): native extensions
+
+## Conventions
+
+- **Units.** Positions and sizes are pixels of the window (or of the render target being
+  drawn into), `(0, 0)` at the top-left, y down. Angles are radians, positive = clockwise.
+  Times are seconds.
+- **Colors** are a number `0xRRGGBBAA` (`0xff8800ff` is opaque orange) or a table
+  `{r, g, b, a}` with 0..1 components (`a` optional). `nova.graphics.rgba(255, 136, 0)`
+  builds the number from 0..255 components. Omitted colors are white.
+- **Handles.** Loaded textures, fonts, sounds and playing voices are numbers. `0` means
+  loading failed (the error is logged). Using a destroyed or invalid handle does nothing
+  and never crashes.
+- **Paths** are relative to the game folder, with `/` separators: `"gfx/ship.png"`.
+  Shipped games read the same paths from `data.pak`, and mods override them.
+- **Reloading.** F5 restarts the scripts: everything they loaded is freed, then
+  `main.luau` runs again and `nova.init` is called.
+- `?` marks optional arguments; `-> a, b` is what a function returns.
+
+## conf.luau
+
+Read once before the window opens. Returns a table; every field is optional.
+
+```lua
+return {
+    title = "My Game",      -- window title; also names the save folder
+    width = 1280,           -- window size in pixels
+    height = 720,
+    min_width = 640,        -- smallest size the player can resize to (0 = no limit)
+    min_height = 360,
+    resizable = true,
+    vsync = true,
+    tick_rate = 60,         -- nova.tick() calls per second (1..1000)
+    organization = "Me",    -- save data goes in <user data>/<organization>/<identity>/
+    identity = "my-game",   -- defaults to title
+}
+```
+
+## Callbacks
+
+Define these on the `nova` table in `main.luau`. All are optional.
+
+| Callback | When |
+|---|---|
+| `nova.init()` | once, after the window opens: load assets, bind controls |
+| `nova.tick()` | `tick_rate` times per second of real time (0..n per frame), before drawing. Put gameplay here: it runs at the same rate on every display, so it is deterministic |
+| `nova.update(dt)` | once per frame, `dt` = seconds since the last frame. For things tied to frames, not to gameplay |
+| `nova.draw()` | once per frame, after the ticks. Drawing functions only work in here |
+| `nova.shutdown()` | once when the game closes (and before an F5 reload) |
+
+Input "pressed"/"released" queries made inside `nova.tick` report what happened since the
+previous tick, so no press is lost or seen twice whatever the frame rate. To draw smoothly
+between ticks, interpolate with `nova.tick_alpha()`.
+
+A script error stops the callbacks and shows the error on screen; fix it and press F5.
+
+## nova
+
+### nova.version
+The runtime's version, a string such as `"0.1.0"`.
+
+### nova.time() -> seconds
+Seconds since the game started.
+
+### nova.frame() -> number
+Frames drawn so far.
+
+### nova.tick_count() -> number
+`nova.tick` calls so far.
+
+### nova.tick_alpha() -> 0..1
+How far real time is between the last tick and the next one. Draw moving things at
+`prev + (current - prev) * nova.tick_alpha()` for motion that is smooth at any frame rate.
+
+### nova.quit()
+Closes the game after the current frame (`nova.shutdown` still runs).
+
+### nova.log(level, message)
+Writes to the log. `level`: `"info"`, `"warn"`, `"error"` or `"trace"`.
+
+### print(...)
+Logs its arguments, separated by tabs (like `nova.log("info", ...)`). The log shows in the
+terminal that runs `nova`.
+
+### require(name) -> module
+Loads `name` once and returns what it returned: `require("ui.button")` runs
+`ui/button.luau` (or `ui/button/init.luau`). Later calls return the same value.
+
+## nova.graphics
+
+Drawing functions (`rect`, `sprite`, `text`, ...) only work inside `nova.draw()`;
+elsewhere they do nothing. Draws are batched: thousands of sprites per frame are fine.
+
+### Textures
+
+#### nova.graphics.load_texture(path, filter?) -> texture
+Loads an image (PNG, JPG, BMP, TGA). `filter`: `"linear"` (default, smooth when scaled) or
+`"nearest"` (crisp pixels, for pixel art).
+
+#### nova.graphics.new_texture(width, height, options?) -> texture
+Creates a texture (1..8192 pixels per side). `options` fields:
+- `pixels`: a `buffer` of `width * height * 4` bytes, RGBA, row 0 at the top. Omitted =
+  undefined until written (clear a render target with `set_target`'s `clear_color`).
+- `filter`: `"nearest"` (default here) or `"linear"`.
+- `wrap`: `"clamp"` (default) or `"repeat"` (for source rectangles larger than the texture,
+  e.g. scrolling backgrounds).
+- `target`: `true` to make a render target (see `set_target`).
+
+#### nova.graphics.update_texture(texture, pixels) -> ok
+Replaces all pixels from a `buffer` of `width * height * 4` bytes.
+
+#### nova.graphics.load_image(path) -> pixels, width, height
+Decodes an image into a `buffer` (RGBA, row 0 at the top) without making a texture, or
+returns `nil`. For reading level maps, collision masks or palettes.
+
+#### nova.graphics.read_texture(texture) -> pixels, width, height
+Copies a texture's pixels back from the GPU into a `buffer`, or `nil`. Slow (waits for
+the GPU): for screenshots or load-time work, not every frame.
+
+#### nova.graphics.set_sampling(texture, filter, wrap)
+Changes how a texture is sampled: `filter` `"linear"`/`"nearest"`, `wrap` `"clamp"`/`"repeat"`.
+
+#### nova.graphics.texture_size(texture) -> width, height
+`0, 0` for an invalid texture.
+
+#### nova.graphics.destroy_texture(texture)
+Frees a texture now. (Everything is freed on reload and exit anyway.)
+
+### Fonts and text
+
+#### nova.graphics.load_font(path, size, filter?) -> font
+Loads a TrueType/OpenType font (`.ttf`, `.otf`) at `size` pixels. `filter` as for textures
+(`"nearest"` for pixel fonts).
+
+#### nova.graphics.default_font() -> font
+The built-in font (ProggyClean, 13 px). Used when a font argument is omitted.
+
+#### nova.graphics.text(text, x, y, color?, scale?, font?)
+Draws UTF-8 text with its top-left corner at `x, y`. `scale` multiplies the font size
+(default 1).
+
+#### nova.graphics.measure_text(text, font?, scale?) -> width, height
+The size `text` would take when drawn.
+
+#### nova.graphics.line_height(font?) -> pixels
+
+#### nova.graphics.destroy_font(font)
+
+### Shapes
+
+#### nova.graphics.rect(x, y, width, height, color?)
+A filled rectangle.
+
+#### nova.graphics.rect_outline(x, y, width, height, thickness, color?)
+
+#### nova.graphics.line(x1, y1, x2, y2, thickness?, color?)
+`thickness` defaults to 1.
+
+#### nova.graphics.circle(x, y, radius, color?, segments?)
+A filled circle. `segments` (default 32) sets how round it is.
+
+#### nova.graphics.circle_outline(x, y, radius, color?, thickness?, segments?)
+A ring centered on `radius`. `thickness` defaults to 1, `segments` to 32.
+
+#### nova.graphics.triangle(x1, y1, x2, y2, x3, y3, color?)
+
+### Sprites
+
+#### nova.graphics.sprite(texture, x, y, options?)
+Draws a texture with its origin at `x, y`. All `options` fields are optional:
+- `w`, `h`: size to draw (default: the source size).
+- `sx`, `sy`, `sw`, `sh`: source rectangle in texture pixels, for sprite sheets
+  (default: the whole texture).
+- `ox`, `oy`: the origin, 0..1 of the size: `0, 0` = top-left (default), `0.5, 0.5` = center.
+  It is the point placed at `x, y` and the pivot for rotation.
+- `rotation`: radians, clockwise.
+- `color`: tint, multiplied with the texture (`0xffffff80` = half transparent).
+- `flip_x`, `flip_y`: mirror.
+
+```lua
+g.sprite(ship, x, y, { ox = 0.5, oy = 0.5, rotation = angle })
+g.sprite(sheet, x, y, { sx = frame * 16, sy = 0, sw = 16, sh = 16, w = 64, h = 64 })
+```
+
+#### nova.graphics.blit(texture, x, y, width, height, sx?, sy?, sw?, sh?, color?)
+A sprite without an options table: draws the source rectangle `sx, sy, sw, sh` (default:
+the whole texture) stretched to `x, y, width, height`. Faster for many small draws
+(tiles, particles, bitmap fonts).
+
+### Frame and camera
+
+#### nova.graphics.width() -> pixels
+#### nova.graphics.height() -> pixels
+The size of what is being drawn into: the window, or the current render target.
+
+#### nova.graphics.set_background(color)
+The color the window is cleared to before `nova.draw` (persists across frames).
+
+#### nova.graphics.set_camera(x, y, zoom?, rotation?)
+Draws in world space from here on: world point `x, y` appears at the center of the
+target, magnified by `zoom` (default 1) and turned by `rotation` radians.
+
+#### nova.graphics.set_screen_space()
+Back to pixel coordinates (the default at the start of each frame and target), e.g. for
+the HUD after drawing the world.
+
+#### nova.graphics.screen_to_world(x, y) -> x, y
+#### nova.graphics.world_to_screen(x, y) -> x, y
+Convert between screen pixels (e.g. the mouse position) and world coordinates under the
+last `set_camera`.
+
+#### nova.graphics.set_blend(mode)
+How the next draws combine with what's already drawn: `"alpha"` (default; normal
+transparency), `"additive"` (glows, lasers, fire), `"multiply"` (shadows, tinting),
+`"opaque"` (overwrite, ignoring alpha). Reset to `"alpha"` at the start of each frame and
+by `set_target`.
+
+### Render targets
+
+#### nova.graphics.set_target(texture?, clear_color?)
+Draws into `texture` (made with `new_texture(w, h, { target = true })`) instead of the
+window, until the next `set_target`; `set_target(nil)` goes back to the window. With
+`clear_color`, the target is cleared first. Only inside `nova.draw`. Camera and blend
+mode reset. Then draw the texture like any other.
+
+The usual use is a low-resolution canvas scaled up for crisp pixel art:
+
+```lua
+local canvas
+function nova.init()
+    canvas = g.new_texture(320, 180, { target = true, filter = "nearest" })
+end
+function nova.draw()
+    g.set_target(canvas, 0x000000ff)
+    -- draw the game at 320x180 here
+    g.set_target(nil)
+    local s = math.max(1, math.floor(math.min(g.width() / 320, g.height() / 180)))
+    g.sprite(canvas, (g.width() - 320 * s) // 2, (g.height() - 180 * s) // 2, { w = 320 * s, h = 180 * s })
+end
+```
+
+### Colors
+
+#### nova.graphics.rgba(r, g, b, a?) -> color
+A color number from 0..255 components; `a` defaults to 255.
+
+## nova.input
+
+Keys are named by [SDL scancode names](https://wiki.libsdl.org/SDL3/SDL_Scancode), lowercase
+works: `"a"`, `"1"`, `"space"`, `"return"`, `"escape"`, `"tab"`, `"backspace"`, `"left"`,
+`"right"`, `"up"`, `"down"`, `"f1"`, `"lshift"`, `"lctrl"`, `"lalt"`, ... plus the aliases
+`"esc"`, `"enter"`, `"shift"`, `"ctrl"`, `"alt"`. Keys are physical positions: `"w"` is the
+key at the QWERTY W position on any layout, so WASD works everywhere.
+
+Mouse buttons: `"left"`, `"middle"`, `"right"`, `"x1"`, `"x2"`.
+
+Gamepad buttons, by position: `"south"`, `"east"`, `"west"`, `"north"` (Xbox letters `"a"`,
+`"b"`, `"x"`, `"y"` also work), `"back"`, `"guide"`, `"start"`, `"ls"`, `"rs"` (stick clicks),
+`"lb"`, `"rb"`, `"up"`, `"down"`, `"left"`, `"right"` (d-pad). Gamepad axes: `"leftx"`,
+`"lefty"`, `"rightx"`, `"righty"`, `"lt"`, `"rt"`.
+
+Players are 1..4, one per connected gamepad. Omit the player to mean "any".
+
+### Actions (recommended)
+
+Name what the player does, bind it to any mix of keys, buttons and axes, and query the
+name: the game then works with keyboard and gamepad alike, and remapping is one `bind`.
+
+```lua
+input.bind("jump", "key:space", "key:w", "pad:south")
+input.bind("left", "key:a", "key:left", "axis:leftx-", "pad:left")
+input.bind("right", "key:d", "key:right", "axis:leftx+", "pad:right")
+-- in nova.tick:
+if input.pressed("jump") then jump() end
+local move = input.axis("left", "right") -- -1..1, analog on a stick
+```
+
+#### nova.input.bind(action, binding...) -> action
+Adds bindings to `action` (created on first use). Each binding is `"key:<key>"`,
+`"mouse:<button>"`, `"pad:<button>"` or `"axis:<axis>+"` / `"axis:<axis>-"` (one direction
+of an axis). A bare key name means `"key:<key>"`. Returns the action's handle, which the
+functions below accept in place of the name.
+
+#### nova.input.clear_bindings(action)
+Removes all of an action's bindings (before rebinding from a controls menu).
+
+#### nova.input.action(name) -> action
+The handle for an action name.
+
+#### nova.input.down(action, player?) -> bool
+Held now.
+
+#### nova.input.pressed(action, player?) -> bool
+Went down this frame (this tick, inside `nova.tick`).
+
+#### nova.input.released(action, player?) -> bool
+Went up this frame (this tick, inside `nova.tick`).
+
+#### nova.input.value(action, player?) -> 0..1
+How far the action is pressed: 0/1 for keys and buttons, analog for axes and triggers.
+
+#### nova.input.axis(negative, positive, player?) -> -1..1
+`value(positive) - value(negative)`: one call for left/right or up/down movement.
+
+### Keyboard
+
+#### nova.input.key_down(key) -> bool
+#### nova.input.key_pressed(key) -> bool
+#### nova.input.key_released(key) -> bool
+#### nova.input.key_repeated(key) -> bool
+True when pressed and on each auto-repeat while held (for menus and text fields).
+
+### Mouse
+
+#### nova.input.mouse_position() -> x, y
+In window pixels (the same units as drawing to the window).
+
+#### nova.input.mouse_delta() -> dx, dy
+Movement since the last frame.
+
+#### nova.input.mouse_wheel() -> number
+Wheel movement since the last frame; positive = away from the player.
+
+#### nova.input.mouse_down(button?) -> bool
+#### nova.input.mouse_pressed(button?) -> bool
+#### nova.input.mouse_released(button?) -> bool
+`button` defaults to `"left"`.
+
+### Gamepads
+
+#### nova.input.gamepad_count() -> number
+#### nova.input.gamepad_connected(player) -> bool
+#### nova.input.gamepad_name(player) -> string
+
+#### nova.input.gamepad_type(player?) -> string?
+`"xbox"`, `"playstation"`, `"nintendo"`, `"other"`, or `nil` if none. Without a player:
+the pad used last. Use it to show the right button glyphs.
+
+#### nova.input.last_device() -> "keyboard" | "gamepad", player?
+What the player touched last (and which pad). Switch on-screen prompts with it.
+
+#### nova.input.gamepad_down(button, player?) -> bool
+#### nova.input.gamepad_pressed(button, player?) -> bool
+
+#### nova.input.left_stick(player?) -> x, y
+#### nova.input.right_stick(player?) -> x, y
+-1..1 each, y down, with a dead zone.
+
+#### nova.input.rumble(low, high, seconds, player?)
+Vibrates a pad: `low`/`high` are the 0..1 strengths of the heavy and light motors.
+Without a player: player 1.
+
+## nova.audio
+
+Sounds (WAV, OGG) are decoded fully when loaded: use them for effects. Music (OGG) is
+streamed while it plays. Without an audio device everything still works, silently.
+
+Every voice plays on a **bus**: `"sfx"` (default), `"music"`, `"ui"` or `"ambient"`, each
+with its own volume, for an options menu.
+
+### nova.audio.load_sound(path) -> sound
+
+### nova.audio.play(sound, options?) -> voice
+Plays a sound; returns the voice playing it. `options` fields: `volume` (default 1),
+`pan` (-1 left .. 1 right), `pitch` (playback speed: 2 = an octave up), `loop` (bool),
+`bus`, `fade_in` (seconds).
+
+### nova.audio.stop(voice, fade_out?)
+### nova.audio.is_playing(voice) -> bool
+### nova.audio.set_volume(voice, volume)
+### nova.audio.set_pan(voice, pan)
+### nova.audio.set_pitch(voice, pitch)
+### nova.audio.set_paused(voice, paused)
+Control a playing voice (e.g. an engine hum's pitch following speed).
+
+### nova.audio.stop_all(fade_out?)
+Stops every sound (not the music).
+
+### nova.audio.sound_duration(sound) -> seconds
+### nova.audio.destroy_sound(sound)
+
+### nova.audio.play_music(path, options?) -> ok
+Streams a track; the previous one fades out as the new one fades in. `options`: `volume`,
+`fade_in` (seconds), `loop` (default `true`).
+
+### nova.audio.stop_music(fade_out?)
+### nova.audio.music_playing() -> bool
+### nova.audio.set_music_volume(volume)
+
+### nova.audio.set_bus_volume(bus, volume)
+### nova.audio.bus_volume(bus) -> volume
+### nova.audio.set_master_volume(volume)
+### nova.audio.master_volume() -> volume
+
+## nova.window
+
+### nova.window.set_fullscreen(on)
+Borderless fullscreen at the desktop resolution, or back to a window.
+
+### nova.window.is_fullscreen() -> bool
+### nova.window.set_title(title)
+### nova.window.set_min_size(width, height)
+### nova.window.size() -> width, height
+In pixels.
+
+## nova.save
+
+The player's data (settings, progress, high scores), in their user data folder (on
+Windows `%APPDATA%/<organization>/<identity>/`, see conf.luau). Names are file names
+such as `"settings.json"`. Contents are strings, so any format works; JSON is common.
+
+### nova.save.write(name, data) -> ok
+`data`: a string or a `buffer`. Replaces the file if it exists.
+
+### nova.save.read(name) -> string?
+`nil` if it doesn't exist.
+
+### nova.save.exists(name) -> bool
+### nova.save.remove(name) -> ok
+### nova.save.folder() -> path
+Where the files are (to show the player).
+
+## nova.fs
+
+Read-only access to the game's own files: the game folder, or `data.pak` and mods when
+shipped.
+
+### nova.fs.read(path) -> string?
+The file's bytes, or `nil` if it doesn't exist. For data files: levels, dialogue, JSON.
+
+### nova.fs.exists(path) -> bool
+
+## nova.dev
+
+Helpers for development tools (level editors, tuning panels, debug switches). They only
+work when the game is run from its folder with `nova <folder>`; in a shipped game they do
+nothing, so they are safe to leave in.
+
+### nova.dev.enabled() -> bool
+True when running from a folder.
+
+### nova.dev.write_file(path, data) -> ok
+Writes into the game's folder (creating subfolders), e.g. a level editor saving
+`levels/3.json`. `path` must be relative and stay inside the folder.
+
+### nova.dev.getenv(name) -> string?
+An environment variable, for debug switches (`MYGAME_START_LEVEL=3 nova .`). Always `nil`
+in shipped games.
+
+## nova.ext
+
+Native extensions: C++ code compiled into a game's executable (platform SDKs, Discord,
+Steam...), each as a table `nova.ext.<name>`. The plain `nova` runtime has none; games that
+build their own exe with CMake can add them (see the engine's `nova/lua/extension.h`).
+
+An extension is `nil` on platforms it doesn't support or when it failed to start, so
+always check:
+
+```lua
+local discord = nova.ext.discord
+if discord then discord.set_activity("In the menus") end
+```

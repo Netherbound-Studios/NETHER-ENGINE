@@ -1,6 +1,7 @@
 // nova: the generic runtime for games written entirely in Lua (Luau).
 //
 //   nova.exe <game folder> [--frames N]
+//   nova.exe new | package | --help     (tools.cpp; nova.exe only, not nova_player)
 //
 // A game folder contains main.luau (required) and conf.luau (optional window
 // settings), plus any assets. Without a folder argument, the runtime looks for
@@ -21,6 +22,10 @@
 #include "nova/nova.h"
 
 #include <SDL3/SDL_filesystem.h>
+
+#if NOVA_RUNTIME_TOOLS  // nova.exe only: nova new / package / --help (tools.cpp)
+#include "tools.h"
+#endif
 
 using namespace nova;
 
@@ -117,7 +122,7 @@ bool choose_game_folder(const char* arg) {
         SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%s%s", arg, sep ? "" : "/");
         SDL_snprintf(candidate, sizeof(candidate), "%smain.luau", g_rt.root);
         if (!file_exists(candidate)) {
-            NOVA_ERROR("no main.luau in '%s'. Usage: nova <game folder> [--frames N]", g_rt.root);
+            NOVA_ERROR("no main.luau in '%s'. Usage: nova <game folder> [--frames N]; nova --help for more", g_rt.root);
             return false;
         }
         fs::unmount_all();  // an explicit folder replaces any data.pak/mods next to the exe
@@ -130,7 +135,7 @@ bool choose_game_folder(const char* arg) {
     SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%sgame/", SDL_GetBasePath());
     SDL_snprintf(candidate, sizeof(candidate), "%smain.luau", g_rt.root);
     if (!file_exists(candidate)) {
-        NOVA_ERROR("no game found (data.pak, assets/ or game/). Usage: nova <game folder> [--frames N]");
+        NOVA_ERROR("no game found (data.pak, assets/ or game/). Usage: nova <game folder> [--frames N]; nova --help for more");
         return false;
     }
     fs::set_asset_root(g_rt.root);
@@ -140,6 +145,14 @@ bool choose_game_folder(const char* arg) {
 }  // namespace
 
 AppConfig nova_main(int argc, char** argv) {
+#if NOVA_RUNTIME_TOOLS
+    const int tool_result = run_tool(argc, argv);
+    if (tool_result >= 0) {
+        AppConfig cfg;
+        cfg.exit_code = tool_result;
+        return cfg;
+    }
+#endif
     const char* folder = nullptr;
     for (int i = 1; i < argc; ++i) {
         if (SDL_strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
@@ -153,7 +166,7 @@ AppConfig nova_main(int argc, char** argv) {
 
     AppConfig cfg;
     if (!choose_game_folder(folder)) {
-        cfg.init = [](void*) { return false; };  // nothing to run
+        cfg.exit_code = 1;  // nothing to run: exit without opening a window
         return cfg;
     }
     if (fs::asset_exists("conf.luau")) lua::load_config("conf.luau", g_rt.config);

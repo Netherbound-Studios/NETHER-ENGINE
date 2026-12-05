@@ -1,0 +1,110 @@
+# NOVA
+
+A 2D game engine in C++20 on [SDL3](https://libsdl.org), built to make games three ways:
+
+- **Pure Luau**: a folder of scripts and assets, run by the `nova` runtime. No compiler
+  needed. ([Lua API reference](docs/lua-api.md))
+- **C++ + Luau**: native code where it matters (platform SDKs, heavy systems) as
+  extensions, gameplay in scripts.
+- **Pure C++**: link the engine library and write the game against its C-style API.
+
+PC first (Windows today); written to stay portable to consoles through SDL3's console
+ports: no exceptions or RTTI, all platform access through SDL, rendering through SDL_GPU
+(Direct3D 12, Vulkan, Metal later), Luau interpreted only (no JIT).
+
+What's in it: sprite/shape/text batching, render targets and blend modes, TrueType fonts,
+keyboard/mouse/4 gamepads with action bindings and rumble, a software audio mixer (WAV,
+OGG, streamed music, buses), a fixed-rate game tick, save data, a virtual file system
+with `.pak` archives and drop-in mods, hot reload of scripts, and one-command packaging.
+
+## Make a game in Luau (no C++)
+
+Download the runtime zip (`NOVA-<version>-windows-x64.zip`) from the
+[releases](https://github.com/Netherbound-Studios/NOVA-ENGINE/releases), unzip it, and:
+
+```
+nova new mygame       # a starter game
+nova mygame           # run it; F5 reloads the scripts
+nova package mygame   # dist/<title>/: the exe + data.pak, ready to ship
+```
+
+The zip's [README](docs/runtime-readme.md) walks through it, and
+[docs/lua-api.md](docs/lua-api.md) lists every function. `games/lua_demo` is a small
+complete game.
+
+## Build from source
+
+Needs Windows, the [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/)
+(workload "Desktop development with C++"; it includes CMake) and git. Dependencies (SDL3,
+Luau, stb, glslang...) are downloaded and built by CMake, pinned by hash.
+
+```
+cmake --preset vs2022
+cmake --build --preset vs-debug          # or vs-release
+ctest --preset vs-debug                  # tests (some draw on the real GPU)
+build/vs2022/bin/Debug/nova.exe games/lua_demo
+```
+
+Release packages:
+
+```
+cmake --build --preset vs-release --target package_runtime      # the runtime zip above
+cmake --build --preset vs-release --target package_orb_runner   # a game, see below
+```
+
+Both land in `dist/`.
+
+## Use the engine from a game repo
+
+A game with its own exe (name, icon, version info, native extensions) pulls the engine in
+with CMake:
+
+```cmake
+cmake_minimum_required(VERSION 3.26)
+project(MyGame VERSION 1.0.0 LANGUAGES C CXX)
+
+include(FetchContent)
+FetchContent_Declare(NovaEngine
+    GIT_REPOSITORY https://github.com/Netherbound-Studios/NOVA-ENGINE.git
+    GIT_TAG        <commit>)
+FetchContent_MakeAvailable(NovaEngine)
+nova_project_defaults()
+
+# A Luau game: the runtime built as your exe, running the assets folder.
+nova_add_lua_game(my_game
+    FOLDER    ${CMAKE_CURRENT_SOURCE_DIR}/assets
+    PRODUCT   "My Game"
+    VERSION   ${PROJECT_VERSION}
+    ICON      icon.ico
+    EXTENSIONS discord)            # optional native extensions, see below
+nova_package(my_game)              # package_my_game -> dist/
+
+# Or a C++ game: nova_add_game(my_game SOURCES main.cpp ASSETS assets)
+```
+
+**Native extensions** expose C++ to scripts as `nova.ext.<name>`: define one with
+`NOVA_EXTENSION(name)` (see [extension.h](engine/lua/include/nova/lua/extension.h)) and
+`nova_add_extension(name SOURCES ... [PLATFORMS Windows ...])`. They are compiled in,
+never loaded at runtime, and absent (`nil`) on platforms they don't support.
+
+[NOVA LANCER](https://github.com/Netherbound-Studios/NOVA-LANCER-LUA) is a complete game
+built this way, with a Discord Rich Presence extension.
+
+## Repository layout
+
+| Path | |
+|---|---|
+| `engine/` | the library: `include/nova/` public headers, `src/` implementation, `lua/` the Luau bindings |
+| `runtime/` | `nova.exe` (run / new / package) and `nova_player.exe` |
+| `games/` | `lua_demo` (Orb Runner, pure Luau), `sandbox` (C++ test bed) |
+| `tests/` | test executables, run by ctest |
+| `tools/` | host tools: shader compiler, pak builder |
+| `cmake/` | build functions: `nova_add_game`, `nova_add_lua_game`, `nova_add_extension`, `nova_package` |
+| `docs/` | Lua API reference, runtime README |
+
+Engine conventions (for contributors) are in [CLAUDE.md](CLAUDE.md).
+
+## License
+
+Third-party licenses are collected into `THIRD_PARTY_NOTICES.txt` at build time and ship
+with every package.

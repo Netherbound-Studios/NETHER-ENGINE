@@ -1,0 +1,427 @@
+// nova new / nova package: everything a Lua developer needs besides an editor,
+// without a C++ toolchain. See tools.h.
+
+#include "tools.h"
+
+#include "nova/lua/lua.h"
+#include "nova/nova.h"
+#include "pak_format.h"
+
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_iostream.h>
+
+#include <stdio.h>
+
+using namespace nova;
+
+#ifndef NOVA_RUNTIME_VERSION
+#define NOVA_RUNTIME_VERSION "dev"
+#endif
+
+namespace {
+
+#if defined(SDL_PLATFORM_WINDOWS)
+constexpr const char* kExeSuffix = ".exe";
+#else
+constexpr const char* kExeSuffix = "";
+#endif
+
+constexpr const char* kUsage =
+    "NOVA runtime " NOVA_RUNTIME_VERSION ": make 2D games in Luau.\n"
+    "\n"
+    "  nova <folder> [--frames N]   run the game in <folder> (main.luau + conf.luau)\n"
+    "                               F5 reloads the scripts; --frames N quits after N frames\n"
+    "  nova new <folder>            create a starter game in <folder>\n"
+    "  nova package <folder>        build a folder ready to ship, in dist/<name>/\n"
+    "      --name <name>            the exe's name (default: conf.luau's title)\n"
+    "      --out <dir>              where to put it (default: dist)\n"
+    "      --exclude <suffix>       leave out files whose path ends with <suffix> (repeatable)\n"
+    "  nova --version\n"
+    "\n"
+    "API reference: docs/lua-api.md (next to this exe in the NOVA download).\n";
+
+// ---- files
+
+bool is_file(const char* path) {
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE;
+}
+
+bool is_dir(const char* path) {
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_DIRECTORY;
+}
+
+bool read_file(const char* path, Array<u8>& out) {
+    SDL_IOStream* io = SDL_IOFromFile(path, "rb");
+    if (!io) return false;
+    const Sint64 size = SDL_GetIOSize(io);
+    bool         ok   = size >= 0 && size < 0x7fffffff;
+    if (ok) {
+        out.resize(static_cast<u32>(size));
+        ok = size == 0 || SDL_ReadIO(io, out.data(), static_cast<usize>(size)) == static_cast<usize>(size);
+    }
+    SDL_CloseIO(io);
+    return ok;
+}
+
+bool write_file(const char* path, const void* data, usize size) {
+    SDL_IOStream* io = SDL_IOFromFile(path, "wb");
+    if (!io) return false;
+    bool ok = SDL_WriteIO(io, data, size) == size;
+    ok      = SDL_CloseIO(io) && ok;
+    return ok;
+}
+
+bool ends_with(const char* s, const char* suffix) {
+    const usize n = SDL_strlen(s), m = SDL_strlen(suffix);
+    return n >= m && SDL_strcmp(s + n - m, suffix) == 0;
+}
+
+// "games/my game" -> "games/my game/"
+void folder_path(const char* in, char* out, usize size) {
+    const usize len = SDL_strlen(in);
+    const bool  sep = len > 0 && (in[len - 1] == '/' || in[len - 1] == '\\');
+    SDL_snprintf(out, size, "%s%s", in, sep ? "" : "/");
+}
+
+// ---- nova new
+
+constexpr const char* kTemplateConf = R"LUAU(-- Window settings, read before the game starts.
+return {
+    title = "%s",
+    width = 1280,
+    height = 720,
+    vsync = true,
+    -- tick_rate = 60,      -- nova.tick() calls per second
+    -- organization = "",   -- save data goes in <user data>/<organization>/<title>/
+}
+)LUAU";
+
+constexpr const char* kTemplateMain = R"LUAU(-- A starter game on the NOVA runtime. Run it with:  nova <this folder>
+-- F5 reloads the scripts while it runs; a script error shows on screen.
+-- API reference: docs/lua-api.md in the NOVA download.
+
+local g, input = nova.graphics, nova.input
+
+local player = { x = 640, y = 360, size = 32, speed = 300 }
+
+-- Once, before the first frame: load assets, bind controls.
+function nova.init()
+    g.set_background(0x14182aff)
+    input.bind("left", "key:a", "key:left", "axis:leftx-", "pad:left")
+    input.bind("right", "key:d", "key:right", "axis:leftx+", "pad:right")
+    input.bind("up", "key:w", "key:up", "axis:lefty-", "pad:up")
+    input.bind("down", "key:s", "key:down", "axis:lefty+", "pad:down")
+    input.bind("quit", "key:escape", "pad:back")
+end
+
+-- Gameplay: a fixed step, 60 times a second (conf.luau tick_rate) on any display.
+function nova.tick()
+    local dt = 1 / 60
+    player.x += input.axis("left", "right") * player.speed * dt
+    player.y += input.axis("up", "down") * player.speed * dt
+    if input.pressed("quit") then nova.quit() end
+end
+
+-- Every frame: draw. (nova.update(dt) also exists, for per-frame work that isn't gameplay.)
+function nova.draw()
+    local half = player.size / 2
+    player.x = math.clamp(player.x, half, g.width() - half)
+    player.y = math.clamp(player.y, half, g.height() - half)
+    g.rect(player.x - half, player.y - half, player.size, player.size, 0xffcc33ff)
+    g.text("Move: WASD / arrows / left stick.  Esc: quit.  F5: reload.", 16, 16, 0xffffffff, 2)
+end
+)LUAU";
+
+int cmd_new(int argc, char** argv) {
+    if (argc != 3) {
+        fprintf(stderr, "usage: nova new <folder>\n");
+        return 1;
+    }
+    char root[1024], path[1200];
+    folder_path(argv[2], root, sizeof(root));
+    SDL_snprintf(path, sizeof(path), "%smain.luau", root);
+    if (is_file(path)) {
+        fprintf(stderr, "'%s' already has a main.luau: not overwriting it\n", root);
+        return 1;
+    }
+    if (!SDL_CreateDirectory(root)) {
+        fprintf(stderr, "cannot create '%s': %s\n", root, SDL_GetError());
+        return 1;
+    }
+
+    // the title: the folder's name
+    char        title[128];
+    const usize len = SDL_strlen(root) - 1;  // without the trailing slash
+    usize       start = len;
+    while (start > 0 && root[start - 1] != '/' && root[start - 1] != '\\') --start;
+    SDL_snprintf(title, sizeof(title), "%.*s", static_cast<int>(len - start), root + start);
+    for (char* c = title; *c; ++c) {
+        if (*c == '"' || *c == '\\') *c = '_';
+    }
+
+    char conf[1024];
+    const int conf_len = SDL_snprintf(conf, sizeof(conf), kTemplateConf, title);
+    SDL_snprintf(path, sizeof(path), "%sconf.luau", root);
+    bool ok = write_file(path, conf, static_cast<usize>(conf_len));
+    SDL_snprintf(path, sizeof(path), "%smain.luau", root);
+    ok = ok && write_file(path, kTemplateMain, SDL_strlen(kTemplateMain));
+    if (!ok) {
+        fprintf(stderr, "cannot write into '%s': %s\n", root, SDL_GetError());
+        return 1;
+    }
+    printf("Created %sconf.luau and %smain.luau\nRun it:   nova \"%s\"\n", root, root, argv[2]);
+    return 0;
+}
+
+// ---- nova package
+
+struct Scan {
+    const char* root;  // ends with a slash
+    const char* excludes[32];
+    int         exclude_count = 0;
+    Array<char> names;    // NUL-terminated relative paths, '/' separators
+    Array<u32>  offsets;  // into names
+    bool        failed = false;
+};
+
+struct ScanDir {
+    Scan*       scan;
+    const char* rel;  // "" or "sub/dir/"
+};
+
+void scan_folder(Scan& scan, const char* rel);
+
+SDL_EnumerationResult SDLCALL on_entry(void* user, const char*, const char* fname) {
+    ScanDir& d = *static_cast<ScanDir*>(user);
+    Scan&    s = *d.scan;
+    if (fname[0] == '.') return SDL_ENUM_CONTINUE;  // .git, .vscode, .DS_Store...
+    char rel[1024], full[2048];
+    SDL_snprintf(rel, sizeof(rel), "%s%s", d.rel, fname);
+    SDL_snprintf(full, sizeof(full), "%s%s", s.root, rel);
+    if (is_dir(full)) {
+        if (d.rel[0] == '\0' && SDL_strcmp(fname, "dist") == 0) return SDL_ENUM_CONTINUE;  // our own output
+        char sub[1024];
+        SDL_snprintf(sub, sizeof(sub), "%s/", rel);
+        scan_folder(s, sub);
+        return s.failed ? SDL_ENUM_FAILURE : SDL_ENUM_CONTINUE;
+    }
+    for (int i = 0; i < s.exclude_count; ++i) {
+        if (ends_with(rel, s.excludes[i])) return SDL_ENUM_CONTINUE;
+    }
+    s.offsets.push(s.names.size());
+    const usize n = SDL_strlen(rel) + 1;
+    SDL_memcpy(s.names.push_n(static_cast<u32>(n)), rel, n);
+    return SDL_ENUM_CONTINUE;
+}
+
+void scan_folder(Scan& scan, const char* rel) {
+    char full[2048];
+    SDL_snprintf(full, sizeof(full), "%s%s", scan.root, rel);
+    ScanDir d = {&scan, rel};
+    if (!SDL_EnumerateDirectory(full, on_entry, &d)) {
+        fprintf(stderr, "cannot list '%s': %s\n", full, SDL_GetError());
+        scan.failed = true;
+    }
+}
+
+int SDLCALL compare_names(void* names, const void* a, const void* b) {
+    const char* base = static_cast<const char*>(names);
+    return SDL_strcmp(base + *static_cast<const u32*>(a), base + *static_cast<const u32*>(b));
+}
+
+bool write_zeros(SDL_IOStream* io, usize n) {
+    static const u8 kZeros[pak::kAlign] = {};
+    return n == 0 || SDL_WriteIO(io, kZeros, n) == n;
+}
+
+// Writes the scanned files into a .pak (format: engine/src/core/pak_format.h),
+// Luau scripts precompiled. Deterministic: sorted paths, no timestamps.
+bool write_pak(Scan& scan, const char* out_path, u32& script_count) {
+    const u32 count = scan.offsets.size();
+    SDL_qsort_r(scan.offsets.data(), count, sizeof(u32), compare_names, scan.names.data());
+
+    SDL_IOStream* io = SDL_IOFromFile(out_path, "wb");
+    if (!io) {
+        fprintf(stderr, "cannot write '%s': %s\n", out_path, SDL_GetError());
+        return false;
+    }
+    Array<pak::PakEntry> entries;
+    Array<char>          blob;
+    Array<u8>            data, bytecode;
+    u64                  pos = sizeof(pak::PakHeader);
+    bool                 ok  = write_zeros(io, pak::kAlign) && write_zeros(io, pak::kAlign);  // header, for now
+    script_count             = 0;
+
+    for (u32 i = 0; ok && i < count; ++i) {
+        const char* rel = scan.names.data() + scan.offsets[i];
+        char        full[2048];
+        SDL_snprintf(full, sizeof(full), "%s%s", scan.root, rel);
+        if (!read_file(full, data)) {
+            fprintf(stderr, "cannot read '%s'\n", full);
+            ok = false;
+            break;
+        }
+        const u8* bytes = data.data();
+        usize     size  = data.size();
+        if (ends_with(rel, ".luau") || ends_with(rel, ".lua")) {
+            usize skip = size >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;  // UTF-8 BOM
+            char  error[1024];
+            if (!lua::compile(reinterpret_cast<const char*>(bytes + skip), size - skip, rel, bytecode, error,
+                              sizeof(error))) {
+                fprintf(stderr, "script error: %s\n", error);
+                ok = false;
+                break;
+            }
+            bytes = bytecode.data();
+            size  = bytecode.size();
+            ++script_count;
+        }
+        const u64 pad = (pak::kAlign - pos % pak::kAlign) % pak::kAlign;
+        ok            = write_zeros(io, static_cast<usize>(pad)) && (size == 0 || SDL_WriteIO(io, bytes, size) == size);
+        pos += pad;
+
+        pak::PakEntry e;
+        e.offset      = pos;
+        e.size        = size;
+        e.name_offset = blob.size();
+        e.name_length = static_cast<u32>(SDL_strlen(rel));
+        entries.push(e);
+        SDL_memcpy(blob.push_n(e.name_length + 1), rel, e.name_length + 1);
+        pos += size;
+    }
+
+    pak::PakHeader header = {};
+    SDL_memcpy(header.magic, pak::kMagic, sizeof(header.magic));
+    header.version     = pak::kVersion;
+    header.entry_count = entries.size();
+    header.toc_offset  = pos;
+    header.toc_size    = entries.size_bytes() + blob.size();
+    ok = ok && (entries.empty() || SDL_WriteIO(io, entries.data(), entries.size_bytes()) == entries.size_bytes());
+    ok = ok && (blob.empty() || SDL_WriteIO(io, blob.data(), blob.size()) == blob.size());
+    ok = ok && SDL_SeekIO(io, 0, SDL_IO_SEEK_SET) == 0 && SDL_WriteIO(io, &header, sizeof(header)) == sizeof(header);
+    ok = SDL_CloseIO(io) && ok;
+    if (!ok) SDL_RemovePath(out_path);
+    return ok;
+}
+
+// Keeps what's safe in a file name, drops spaces: "Orb Runner!" -> "OrbRunner".
+void file_name_from(const char* title, char* out, usize size) {
+    usize n = 0;
+    for (const char* c = title; *c && n + 1 < size; ++c) {
+        const bool ok = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') ||
+                        *c == '-' || *c == '_' || *c == '.' || (static_cast<unsigned char>(*c) >= 0x80);
+        if (ok) out[n++] = *c;
+    }
+    out[n] = '\0';
+    if (n == 0) SDL_strlcpy(out, "Game", size);
+}
+
+int cmd_package(int argc, char** argv) {
+    Scan        scan;
+    const char* folder = nullptr;
+    const char* name   = nullptr;
+    const char* out    = "dist";
+    for (int i = 2; i < argc; ++i) {
+        if (SDL_strcmp(argv[i], "--name") == 0 && i + 1 < argc) {
+            name = argv[++i];
+        } else if (SDL_strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
+            out = argv[++i];
+        } else if (SDL_strcmp(argv[i], "--exclude") == 0 && i + 1 < argc) {
+            if (scan.exclude_count == 32) {
+                fprintf(stderr, "too many --exclude (max 32)\n");
+                return 1;
+            }
+            scan.excludes[scan.exclude_count++] = argv[++i];
+        } else if (argv[i][0] != '-' && !folder) {
+            folder = argv[i];
+        } else {
+            fprintf(stderr, "unexpected argument '%s'\n\n%s", argv[i], kUsage);
+            return 1;
+        }
+    }
+    if (!folder) {
+        fprintf(stderr, "usage: nova package <folder> [--name <name>] [--out <dir>] [--exclude <suffix>]...\n");
+        return 1;
+    }
+
+    char root[1024], path[2048];
+    folder_path(folder, root, sizeof(root));
+    SDL_snprintf(path, sizeof(path), "%smain.luau", root);
+    if (!is_file(path)) {
+        fprintf(stderr, "no main.luau in '%s'\n", root);
+        return 1;
+    }
+    scan.root = root;
+
+    // the name: --name, else conf.luau's title
+    char file_name[128];
+    if (name) {
+        file_name_from(name, file_name, sizeof(file_name));
+    } else {
+        lua::GameConfig conf;
+        fs::unmount_all();
+        fs::set_asset_root(root);
+        if (fs::asset_exists("conf.luau") && !lua::load_config("conf.luau", conf)) {
+            fprintf(stderr, "conf.luau: %s\n", lua::last_error());
+            return 1;
+        }
+        file_name_from(conf.title, file_name, sizeof(file_name));
+    }
+
+    char dest[1200];
+    SDL_snprintf(dest, sizeof(dest), "%s/%s/", out, file_name);
+    if (!SDL_CreateDirectory(dest)) {  // an existing one is fine: its files get overwritten
+        fprintf(stderr, "cannot create '%s': %s\n", dest, SDL_GetError());
+        return 1;
+    }
+
+    scan_folder(scan, "");
+    if (scan.failed) return 1;
+    u32 scripts = 0;
+    SDL_snprintf(path, sizeof(path), "%sdata.pak", dest);
+    if (!write_pak(scan, path, scripts)) return 1;
+
+    // the game's exe: the windowed player that ships next to nova.exe
+    char player[1200];
+    SDL_snprintf(player, sizeof(player), "%snova_player%s", SDL_GetBasePath(), kExeSuffix);
+    SDL_snprintf(path, sizeof(path), "%s%s%s", dest, file_name, kExeSuffix);
+    if (!is_file(player)) {
+        fprintf(stderr, "missing %s (it ships next to nova%s)\n", player, kExeSuffix);
+        return 1;
+    }
+    if (!SDL_CopyFile(player, path)) {
+        fprintf(stderr, "cannot write '%s': %s\n", path, SDL_GetError());
+        return 1;
+    }
+    char notices[1200];
+    SDL_snprintf(notices, sizeof(notices), "%sTHIRD_PARTY_NOTICES.txt", SDL_GetBasePath());
+    SDL_snprintf(path, sizeof(path), "%sTHIRD_PARTY_NOTICES.txt", dest);
+    if (is_file(notices) && !SDL_CopyFile(notices, path)) {
+        fprintf(stderr, "cannot write '%s': %s\n", path, SDL_GetError());
+        return 1;
+    }
+
+    printf("Packaged %u files (%u scripts compiled) into %s\n", scan.offsets.size(), scripts, dest);
+    printf("Ship the whole folder: %s%s, data.pak, THIRD_PARTY_NOTICES.txt\n", file_name, kExeSuffix);
+    return 0;
+}
+
+}  // namespace
+
+int run_tool(int argc, char** argv) {
+    if (argc < 2) return -1;
+    const char* cmd = argv[1];
+    if (SDL_strcmp(cmd, "new") == 0) return cmd_new(argc, argv);
+    if (SDL_strcmp(cmd, "package") == 0) return cmd_package(argc, argv);
+    if (SDL_strcmp(cmd, "help") == 0 || SDL_strcmp(cmd, "--help") == 0 || SDL_strcmp(cmd, "-h") == 0) {
+        printf("%s", kUsage);
+        return 0;
+    }
+    if (SDL_strcmp(cmd, "--version") == 0) {
+        printf("NOVA runtime %s\n", NOVA_RUNTIME_VERSION);
+        return 0;
+    }
+    return -1;
+}
