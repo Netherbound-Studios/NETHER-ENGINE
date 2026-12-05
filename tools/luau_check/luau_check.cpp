@@ -92,8 +92,16 @@ struct ModeResolver : Luau::ConfigResolver {
     const Luau::Config& getConfig(const Luau::ModuleName&, const Luau::TypeCheckLimits&) const override { return config; }
 };
 
-void report(const char* file, const Luau::Location& loc, const char* kind, const std::string& message) {
-    fprintf(stderr, "%s(%u,%u): %s: %s\n", file, loc.begin.line + 1, loc.begin.column + 1, kind, message.c_str());
+// Prints each diagnostic once (a module's errors come back with every file that
+// requires it). False if it was already printed.
+std::set<std::string> g_reported;
+
+bool report(const char* file, const Luau::Location& loc, const char* kind, const std::string& message) {
+    char where[48];
+    snprintf(where, sizeof(where), "(%u,%u): ", loc.begin.line + 1, loc.begin.column + 1);
+    if (!g_reported.insert(std::string(file) + where + kind + ": " + message).second) return false;
+    fprintf(stderr, "%s%s%s: %s\n", file, where, kind, message.c_str());
+    return true;
 }
 
 int check(const std::string& defs, const std::string& defs_name, const std::string& folder, std::vector<std::string> files,
@@ -138,16 +146,14 @@ int check(const std::string& defs, const std::string& defs_name, const std::stri
         Luau::CheckResult result = frontend.check(file);
         for (const Luau::TypeError& e : result.errors) {
             const std::string where = frontend.fileResolver->getHumanReadableModuleName(e.moduleName);
-            if (const Luau::SyntaxError* syntax = Luau::get_if<Luau::SyntaxError>(&e.data)) {
-                report(where.c_str(), e.location, "SyntaxError", syntax->message);
-            } else {
-                report(where.c_str(), e.location, "TypeError", Luau::toString(e, Luau::TypeErrorToStringOptions{frontend.fileResolver}));
-            }
-            ++errors;
+            const Luau::SyntaxError* syntax = Luau::get_if<Luau::SyntaxError>(&e.data);
+            const bool               fresh  = syntax ? report(where.c_str(), e.location, "SyntaxError", syntax->message)
+                                                     : report(where.c_str(), e.location, "TypeError",
+                                                              Luau::toString(e, Luau::TypeErrorToStringOptions{frontend.fileResolver}));
+            if (fresh) ++errors;
         }
         for (const Luau::LintWarning& w : result.lintResult.errors) {
-            report(file.c_str(), w.location, Luau::LintWarning::getName(w.code), w.text);
-            ++errors;
+            if (report(file.c_str(), w.location, Luau::LintWarning::getName(w.code), w.text)) ++errors;
         }
         for (const Luau::LintWarning& w : result.lintResult.warnings) {
             report(file.c_str(), w.location, Luau::LintWarning::getName(w.code), w.text);
