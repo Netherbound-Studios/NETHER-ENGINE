@@ -4,8 +4,8 @@ This folder is everything you need: no compiler, no install.
 
 | File | What it is |
 |---|---|
-| `nova.exe` | runs your game while you make it, creates new games, packages them for release |
-| `nova_player.exe` | the game exe that `nova package` ships (you don't run it directly) |
+| `nova.exe` (`nova` on macOS) | runs your game while you make it, creates new games, packages them for release |
+| `nova_player.exe` (`nova_player`) | the game exe that `nova package` ships (you don't run it directly) |
 | `docs/lua-api.md` | the API reference: every function your scripts can call |
 | `docs/nova.d.luau` | the API's type definitions, for editors (`nova new` copies it into your game) |
 | `examples/lua_demo/` | Orb Runner, a small complete game to read and modify |
@@ -28,6 +28,10 @@ script has an error, the game shows it on screen; fix it and press F5 again.
 `print(...)` output and errors also appear in the terminal.
 
 Try the example too: `nova examples/lua_demo`.
+
+**macOS:** run it as `./nova` from this folder. The download isn't notarized by Apple yet,
+so if macOS says *"nova" cannot be opened*, clear the download flag once:
+`xattr -dr com.apple.quarantine .` (in this folder).
 
 ## How a game is made
 

@@ -1,6 +1,7 @@
-# Builds and tests the engine on every push and pull request. A tag vX.Y.Z also
-# packages the runtime (nova.exe + nova_player.exe + docs + demo) and publishes it
-# as a GitHub release: the download Lua developers start from.
+# Builds and tests the engine on Windows and macOS on every push and pull
+# request. A tag vX.Y.Z also packages the runtime (nova + nova_player + docs +
+# demo) per platform and publishes them as one GitHub release with a SHA256SUMS
+# file: the downloads Lua developers (and the install scripts) start from.
 name: build
 
 on:
@@ -14,19 +15,26 @@ permissions:
   contents: write  # creating releases on tags
 
 jobs:
+  # Fails a release tag early, before any build, when it doesn't match the project.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: |
+          version=$(sed -nE 's/^project\(NovaEngine VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* && "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "tag $GITHUB_REF_NAME does not match CMakeLists.txt version $version"; exit 1
+          fi
+
   windows:
+    needs: version
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check the tag matches the project version
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          version=$(grep -oP 'project\(NovaEngine VERSION \K[0-9.]+' CMakeLists.txt)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME does not match CMakeLists.txt version $version"; exit 1
-          fi
 
       - name: Configure
         run: cmake --preset vs2022
@@ -45,11 +53,64 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: nova-runtime-windows-x64
-          path: dist/NOVA-*-windows-x64/
+          path: dist/NOVA-*-windows-x64.zip
+          if-no-files-found: error
+
+  macos:
+    needs: version
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ninja
+        run: brew install ninja
+
+      # One universal binary (Apple silicon + Intel) for macOS 11+
+      # (CMAKE_OSX_DEPLOYMENT_TARGET's default).
+      - name: Configure
+        run: cmake --preset ninja -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build
+        run: cmake --build --preset ninja-release
+
+      - name: Test
+        run: ctest --test-dir build/ninja -C Release --output-on-failure -E "lua_demo|lua_render|ext_game|runtime_new_runs|runtime_packaged_runs"
+
+      - name: Check the binaries are universal
+        run: |
+          for exe in build/ninja/bin/Release/nova build/ninja/bin/Release/nova_player; do
+            lipo "$exe" -verify_arch arm64 x86_64 || { lipo -info "$exe"; exit 1; }
+          done
+
+      - name: Package the runtime
+        run: cmake --build --preset ninja-release --target package_runtime
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-runtime-macos
+          path: dist/NOVA-*-macos.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nova-runtime-*
+          merge-multiple: true
+          path: release
+
+      - name: Checksums
+        working-directory: release
+        run: |
+          sha256sum NOVA-*.zip > SHA256SUMS
+          cat SHA256SUMS
 
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/NOVA-*-windows-x64.zip --title "NOVA $GITHUB_REF_NAME" --generate-notes
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/NOVA-*.zip release/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --title "NOVA $GITHUB_REF_NAME" --generate-notes
