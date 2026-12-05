@@ -1,0 +1,61 @@
+# nova_package(<game target> [EXCLUDE <suffix>...])
+#
+# Adds a `package_<game>` target that builds a distributable folder and zip:
+#
+#   dist/<Product>-<version>-windows-x64/
+#       <Product>.exe              statically linked (SDL, MSVC runtime), icon + version info
+#       data.pak                   the game's ASSETS folder; Luau scripts precompiled
+#       THIRD_PARTY_NOTICES.txt    licenses of everything linked in
+#   dist/<Product>-<version>-windows-x64.zip
+#
+# Build it from a Release (or RelWithDebInfo/MinSizeRel) configuration:
+#   cmake --build --preset vs-release --target package_<game>
+# Packaging a Debug build is refused (console window, slow, debug runtime).
+#
+# Players can drop mods into a "mods" folder next to the exe: each subfolder or
+# .pak there overrides files from data.pak (see nova/core/fs.h).
+
+set(NOVA_PACKAGE_DIR ${PROJECT_SOURCE_DIR}/dist CACHE PATH "Where nova_package() writes dist folders")
+set(_nova_check_config ${CMAKE_CURRENT_LIST_DIR}/nova_package_check.cmake)
+
+function(nova_package target)
+    cmake_parse_arguments(ARG "" "" "EXCLUDE" ${ARGN})
+    get_target_property(product ${target} NOVA_PRODUCT)
+    get_target_property(version ${target} NOVA_VERSION)
+    get_target_property(assets  ${target} NOVA_ASSETS_DIR)
+    if(NOT assets)
+        message(FATAL_ERROR "nova_package(${target}): the game needs ASSETS (or FOLDER for Lua games)")
+    endif()
+    if(NOT NOVA_PAK_EXE)
+        message(FATAL_ERROR "nova_package(${target}): nova_pak not available (set NOVA_PAK with a prebuilt NOVA_SHADERC)")
+    endif()
+
+    string(REPLACE " " "" file_name "${product}")
+    if(WIN32)
+        set(platform windows-x64)
+    elseif(APPLE)
+        set(platform macos)
+    else()
+        set(platform linux-x64)
+    endif()
+    set(dist_name ${file_name}-${version}-${platform})
+    set(dist_dir  ${NOVA_PACKAGE_DIR}/${dist_name})
+
+    set(excludes "")
+    foreach(e ${ARG_EXCLUDE})
+        list(APPEND excludes --exclude ${e})
+    endforeach()
+
+    add_custom_target(package_${target}
+        COMMAND ${CMAKE_COMMAND} -DCONFIG=$<CONFIG> -P ${_nova_check_config}
+        COMMAND ${CMAKE_COMMAND} -E rm -rf ${dist_dir} ${dist_dir}.zip
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${dist_dir}
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${target}> ${dist_dir}/${file_name}${CMAKE_EXECUTABLE_SUFFIX}
+        COMMAND ${NOVA_PAK_EXE} ${assets} ${dist_dir}/data.pak --compile-luau ${excludes}
+        COMMAND ${CMAKE_COMMAND} -E copy ${NOVA_THIRD_PARTY_NOTICES} ${dist_dir}/THIRD_PARTY_NOTICES.txt
+        COMMAND ${CMAKE_COMMAND} -E chdir ${NOVA_PACKAGE_DIR} ${CMAKE_COMMAND} -E tar cf ${dist_name}.zip --format=zip ${dist_name}
+        COMMAND ${CMAKE_COMMAND} -E echo "Packaged ${dist_dir} (+ .zip)"
+        DEPENDS ${target} ${NOVA_SHADERC_TARGET}
+        COMMENT "Packaging ${product} ${version}"
+        VERBATIM)
+endfunction()

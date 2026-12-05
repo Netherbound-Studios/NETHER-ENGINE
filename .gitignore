@@ -9,3 +9,4 @@ compile_commands.json
 
 # Console toolchain files and SDKs are under NDA: never commit them.
 /cmake/platforms/console/
+/dist/

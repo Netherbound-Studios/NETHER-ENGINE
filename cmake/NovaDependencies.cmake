@@ -68,3 +68,20 @@ file(DOWNLOAD
 add_library(nova_stb INTERFACE)
 add_library(nova::stb ALIAS nova_stb)
 target_include_directories(nova_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
+
+# ---- Third-party notices shipped with every packaged game -------------------
+set(NOVA_THIRD_PARTY_NOTICES ${CMAKE_BINARY_DIR}/THIRD_PARTY_NOTICES.txt)
+set(_notices "This program uses the following third-party software.\n")
+foreach(_entry
+        "SDL 3 (zlib license)|${sdl3_SOURCE_DIR}/LICENSE.txt"
+        "stb: stb_image, stb_truetype, stb_rect_pack, stb_vorbis (MIT / public domain)|${stb_SOURCE_DIR}/LICENSE"
+        "Luau (MIT license)|${luau_SOURCE_DIR}/LICENSE.txt"
+        "Lua (MIT license, Luau is derived from Lua 5.1)|${luau_SOURCE_DIR}/lua_LICENSE.txt"
+        "ProggyClean font (MIT license)|${CMAKE_CURRENT_LIST_DIR}/licenses/ProggyClean.txt")
+    string(REPLACE "|" ";" _parts "${_entry}")
+    list(GET _parts 0 _title)
+    list(GET _parts 1 _file)
+    file(READ ${_file} _text)
+    string(APPEND _notices "\n==============================================================================\n${_title}\n==============================================================================\n\n${_text}\n")
+endforeach()
+file(WRITE ${NOVA_THIRD_PARTY_NOTICES} "${_notices}")

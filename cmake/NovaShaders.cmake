@@ -9,11 +9,13 @@
 
 include(ExternalProject)
 
-# ---- nova_shaderc (host tool) ----------------------------------------------
+# ---- host tools (nova_shaderc, nova_pak) -----------------------------------
 set(NOVA_SHADERC "" CACHE FILEPATH "Use this prebuilt nova_shaderc instead of building tools/")
+set(NOVA_PAK     "" CACHE FILEPATH "Prebuilt nova_pak (required when NOVA_SHADERC is set)")
 
 if(NOVA_SHADERC)
     set(NOVA_SHADERC_EXE ${NOVA_SHADERC})
+    set(NOVA_PAK_EXE ${NOVA_PAK})
     set(NOVA_SHADERC_TARGET "")
 else()
     if(CMAKE_HOST_WIN32)
@@ -23,6 +25,7 @@ else()
     endif()
     set(_tools_prefix ${CMAKE_BINARY_DIR}/host-tools)
     set(NOVA_SHADERC_EXE ${_tools_prefix}/install/bin/nova_shaderc${_host_exe_suffix})
+    set(NOVA_PAK_EXE ${_tools_prefix}/install/bin/nova_pak${_host_exe_suffix})
 
     # Built for the host with its own configure step: no target toolchain file is
     # passed through, so this keeps working when the engine is cross-compiled.
@@ -34,7 +37,7 @@ else()
         BUILD_COMMAND    ${CMAKE_COMMAND} --build <BINARY_DIR> --config Release
         INSTALL_COMMAND  ${CMAKE_COMMAND} --install <BINARY_DIR> --config Release
         BUILD_ALWAYS     ON
-        BUILD_BYPRODUCTS ${NOVA_SHADERC_EXE}
+        BUILD_BYPRODUCTS ${NOVA_SHADERC_EXE} ${NOVA_PAK_EXE}
         USES_TERMINAL_BUILD ON
     )
     set(NOVA_SHADERC_TARGET nova_host_tools)

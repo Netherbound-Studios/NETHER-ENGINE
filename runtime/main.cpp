@@ -82,21 +82,31 @@ bool file_exists(const char* path) {
     return SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE;
 }
 
-// Picks the game folder and makes it the asset root.
+// Picks where the game comes from:
+//  1. a folder given on the command line (development)
+//  2. the mounted sources: data.pak next to the exe (shipped games) or "assets/"
+//  3. a "game" folder next to the exe
 bool choose_game_folder(const char* arg) {
     char candidate[1024];
     if (arg) {
         const usize len = SDL_strlen(arg);
         const bool  sep = len > 0 && (arg[len - 1] == '/' || arg[len - 1] == '\\');
         SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%s%s", arg, sep ? "" : "/");
-    } else {
-        SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%sgame/", SDL_GetBasePath());
         SDL_snprintf(candidate, sizeof(candidate), "%smain.luau", g_rt.root);
-        if (!file_exists(candidate)) SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%sassets/", SDL_GetBasePath());
+        if (!file_exists(candidate)) {
+            NOVA_ERROR("no main.luau in '%s'. Usage: nova <game folder> [--frames N]", g_rt.root);
+            return false;
+        }
+        fs::unmount_all();  // an explicit folder replaces any data.pak/mods next to the exe
+        fs::set_asset_root(g_rt.root);
+        return true;
     }
+    if (fs::asset_exists("main.luau")) return true;
+
+    SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%sgame/", SDL_GetBasePath());
     SDL_snprintf(candidate, sizeof(candidate), "%smain.luau", g_rt.root);
     if (!file_exists(candidate)) {
-        NOVA_ERROR("no main.luau in '%s'. Usage: nova <game folder> [--frames N]", g_rt.root);
+        NOVA_ERROR("no game found (data.pak, assets/ or game/). Usage: nova <game folder> [--frames N]");
         return false;
     }
     fs::set_asset_root(g_rt.root);

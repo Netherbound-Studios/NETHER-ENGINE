@@ -1,6 +1,7 @@
 #include "app_internal.h"
 
 #include "audio/audio_internal.h"
+#include "core/fs_internal.h"
 #include "gfx/gfx_internal.h"
 #include "input/input_internal.h"
 #include "nova/core/log.h"
@@ -42,6 +43,8 @@ f64 time_seconds() { return static_cast<f64>(SDL_GetTicksNS() - g_app.start_ns) 
 u64 frame_index() { return g_app.frame; }
 
 namespace detail {
+
+void early_init() { fs::detail::mount_defaults(); }
 
 bool app_init(const AppConfig& config) {
     g_app        = {};
@@ -142,6 +145,7 @@ void app_quit(SDL_AppResult result) {
         SDL_DestroyWindow(g_app.window);
         g_app.window = nullptr;
     }
+    fs::detail::shutdown();
 
     const i64 leaks = mem::live_allocations();
     if (leaks != 0) {

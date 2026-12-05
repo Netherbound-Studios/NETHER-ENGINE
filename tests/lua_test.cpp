@@ -8,6 +8,9 @@
 
 #include <lua.h>
 
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_iostream.h>
+
 using namespace nova;
 
 namespace {
@@ -136,12 +139,41 @@ NOVA_TEST(bytecode_round_trip) {
     // Load the precompiled chunk through the same path the runtime uses.
     CHECK(lua::compile(source, SDL_strlen(source), "answer.luau", bytecode, error, sizeof(error)));
     CHECK(lua::init());
-    lua_State* L = lua::state();
-    CHECK(luau_load(L, "=answer", reinterpret_cast<const char*>(bytecode.data()), bytecode.size(), 0) == 0);
-    CHECK(lua_pcall(L, 0, 0, 0) == 0);
+    CHECK(bytecode[0] == 0x1b);  // ESC "Luau" signature
+    CHECK(lua::run_buffer(bytecode.data(), bytecode.size(), "answer.luau"));
     CHECK(lua::call("init"));
     CHECK(global_number("answer") == 42.0);
     lua::shutdown();
+}
+
+// What shipped games do: scripts in data.pak are precompiled bytecode files.
+NOVA_TEST(precompiled_files_load_like_source) {
+    char dir[512];
+    SDL_snprintf(dir, sizeof(dir), "%s", NOVA_TEST_TMP_DIR);
+    SDL_CreateDirectory(dir);
+
+    const char* sources[][2] = {
+        {"main.luau", "local m = require('helper')\nfunction nova.init() answer = m.value() end"},
+        {"helper.luau", "return { value = function() return 99 end }"},
+    };
+    for (const auto& s : sources) {
+        Array<u8> bytecode;
+        char      error[256] = {};
+        CHECK(lua::compile(s[1], SDL_strlen(s[1]), s[0], bytecode, error, sizeof(error)));
+        char path[700];
+        SDL_snprintf(path, sizeof(path), "%s%s", dir, s[0]);
+        SDL_IOStream* io = SDL_IOFromFile(path, "wb");
+        SDL_WriteIO(io, bytecode.data(), bytecode.size());
+        SDL_CloseIO(io);
+    }
+
+    fs::set_asset_root(dir);
+    CHECK(lua::init());
+    CHECK(lua::run_file("main.luau"));
+    CHECK(lua::call("init"));
+    CHECK(global_number("answer") == 99.0);
+    lua::shutdown();
+    fs::set_asset_root(nullptr);
 }
 
 NOVA_TEST(no_leaks_after_shutdown) {

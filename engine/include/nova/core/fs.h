@@ -4,9 +4,18 @@
 // with special storage rules (consoles: read-only packages, save-data APIs)
 // only need this one file changed.
 //
-// Assets: read-only game data, resolved relative to the asset root. By default
-// that is "<executable dir>/assets/"; nova_add_game(... ASSETS dir) copies a
-// game's asset folder there after every build.
+// Assets are read-only game data addressed by relative path ("gfx/ship.png").
+// They are looked up in the mounted sources, newest mount first, then in the
+// asset root directory:
+//
+//   mods/zz_mod/   (mounted last: wins)
+//   mods/aa_mod/
+//   data.pak       (shipped games)
+//   asset root     ("<exe dir>/assets/" by default: dev builds)
+//
+// At startup the engine mounts "<exe dir>/data.pak" if it exists, then every
+// subfolder and .pak in "<exe dir>/mods/" in alphabetical order, so mods can
+// replace or add any asset or script.
 
 #include "nova/core/array.h"
 #include "nova/core/types.h"
@@ -14,13 +23,24 @@
 namespace nova::fs {
 
 const char* asset_root();
-void        set_asset_root(const char* directory);
+void        set_asset_root(const char* directory);  // null = back to the default
 
-// Reads a whole asset ("textures/player.png") into out. Logs and returns false on failure.
+// Reads a whole asset into out. Logs and returns false on failure.
 bool read_asset(const char* path, Array<u8>& out);
 
-// True if the asset exists as a file (no logging).
+// True if the asset exists in any source (no logging).
 bool asset_exists(const char* path);
+
+// ---- mounts ----
+constexpr i32 kMaxMounts = 32;
+
+bool mount_directory(const char* directory);
+bool mount_pak(const char* pak_path);
+// Mounts each subfolder and .pak file of mods_dir, alphabetically. Returns how many.
+i32  mount_mods(const char* mods_dir);
+void unmount_all();
+i32  mount_count();
+const char* mount_path(i32 index);  // 0 = lowest priority; "" if out of range
 
 // Reads a whole file by OS path. Prefer read_asset for game data.
 bool read_file(const char* path, Array<u8>& out);

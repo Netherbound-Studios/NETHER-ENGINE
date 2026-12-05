@@ -40,6 +40,8 @@ lua_State* state();
 // Runs a script file from the assets (Luau source or precompiled bytecode).
 bool run_file(const char* asset_path);
 bool run_string(const char* source, const char* chunk_name = "string");
+// Source or precompiled bytecode (from compile()) in memory.
+bool run_buffer(const void* data, usize size, const char* chunk_name);
 
 // Calls nova.<name>(...) if the script defined it. Returns false only on a
 // script error (see last_error); a missing callback is not an error.
@@ -51,8 +53,9 @@ bool has_callback(const char* name);
 const char* last_error();
 void        clear_error();
 
-// Compiles Luau source to bytecode (for packaging). On failure returns false
-// and writes the message to error.
+// Compiles Luau source to bytecode (for packaging): ESC "Luau" + Luau bytecode,
+// the format paks store and run_file/run_buffer/require accept. On failure
+// returns false and writes the message to error.
 bool compile(const char* source, usize size, const char* chunk_name, Array<u8>& out_bytecode, char* error,
              usize error_size);
 

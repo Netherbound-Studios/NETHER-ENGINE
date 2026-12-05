@@ -6,6 +6,14 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Static MSVC runtime: shipped games need no VC++ redistributable installed.
+# CMP0091 default makes third-party projects with old cmake_minimum_required honor it too.
+option(NOVA_STATIC_CRT "Link the MSVC C/C++ runtime statically" ON)
+if(NOVA_STATIC_CRT)
+    set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 # All executables land in one folder per config: build/<preset>/bin/<Config>/
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
@@ -19,6 +27,7 @@ include(NovaDependencies)  # SDL3 and other third-party code
 include(NovaShaders)       # nova_add_shaders() + the shader compiler host tool
 include(NovaEmbed)         # nova_embed_file()
 include(NovaGame)          # nova_add_game()
+include(NovaPackage)      # nova_package(): dist folder + zip
 
 add_subdirectory(engine)
 add_subdirectory(engine/lua)
@@ -26,6 +35,7 @@ add_subdirectory(runtime)
 
 if(NOVA_BUILD_GAMES)
     add_subdirectory(games/sandbox)
+    add_subdirectory(games/lua_demo)
 endif()
 
 if(NOVA_BUILD_TESTS)

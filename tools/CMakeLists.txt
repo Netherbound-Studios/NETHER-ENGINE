@@ -41,3 +41,24 @@ if(MSVC)
 endif()
 
 install(TARGETS nova_shaderc RUNTIME DESTINATION bin)
+
+# ---- Luau compiler (for nova_pak --compile-luau). Same pin as the engine's.
+set(LUAU_BUILD_CLI   OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(luau
+    URL      https://github.com/luau-lang/luau/archive/refs/tags/0.749.tar.gz
+    URL_HASH SHA256=ba0305786382ea428a79cf6db3a89fef7ae56e129e188cd7d0d791949c21f031
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+    EXCLUDE_FROM_ALL
+)
+FetchContent_MakeAvailable(luau)
+
+# ---- nova_pak ----
+add_executable(nova_pak pak/main.cpp)
+target_include_directories(nova_pak PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/core)
+target_link_libraries(nova_pak PRIVATE Luau.Compiler)
+if(MSVC)
+    target_compile_options(nova_pak PRIVATE /W4 /utf-8 /EHsc)
+endif()
+
+install(TARGETS nova_pak RUNTIME DESTINATION bin)

@@ -3,4 +3,7 @@ nova_add_game(sandbox
         main.cpp
     ASSETS
         assets
+    PRODUCT "NOVA Sandbox"
+    VERSION 0.1.0
 )
+nova_package(sandbox)

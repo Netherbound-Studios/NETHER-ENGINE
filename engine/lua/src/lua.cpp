@@ -66,10 +66,13 @@ void* allocate(void*, void* ptr, size_t old_size, size_t new_size) {
     return block;
 }
 
+// Precompiled scripts start with kBytecodeSignature (ESC "Luau", like stock
+// Lua's ESC "Lua"); no source file can start with ESC.
+constexpr char  kBytecodeSignature[] = "\x1b" "Luau";
+constexpr usize kSignatureSize       = sizeof(kBytecodeSignature) - 1;
+
 bool is_bytecode(const u8* data, usize size) {
-    // Luau bytecode starts with a small version byte (0 = compile error blob);
-    // source starts with text (or a UTF-8 BOM).
-    return size > 0 && data[0] < 9;
+    return size >= kSignatureSize && SDL_memcmp(data, kBytecodeSignature, kSignatureSize) == 0;
 }
 
 // Pushes nova.<name> if it's a function; returns false (pushing nothing) otherwise.
@@ -98,7 +101,7 @@ int load_chunk(lua_State* L, const u8* data, usize size, const char* chunk_name)
     SDL_snprintf(name, sizeof(name), "@%s", chunk_name);
 
     if (is_bytecode(data, size)) {
-        return luau_load(L, name, reinterpret_cast<const char*>(data), size, 0);
+        return luau_load(L, name, reinterpret_cast<const char*>(data) + kSignatureSize, size - kSignatureSize, 0);
     }
     // Skip a UTF-8 byte order mark.
     if (size >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) {
@@ -176,6 +179,16 @@ bool run_string(const char* source, const char* chunk_name) {
     return protected_call(g_game, 0, 0);
 }
 
+bool run_buffer(const void* data, usize size, const char* chunk_name) {
+    if (!g_game || !data) return false;
+    if (detail::load_chunk(g_game, static_cast<const u8*>(data), size, chunk_name) != 0) {
+        set_error(lua_tostring(g_game, -1));
+        lua_pop(g_game, 1);
+        return false;
+    }
+    return protected_call(g_game, 0, 0);
+}
+
 bool run_file(const char* asset_path) {
     if (!g_game) return false;
     int status = 0;
@@ -232,8 +245,9 @@ bool compile(const char* source, usize size, const char* chunk_name, Array<u8>& 
         free(bytecode);
         return false;
     }
-    out_bytecode.resize(static_cast<u32>(bytecode_size));
-    SDL_memcpy(out_bytecode.data(), bytecode, bytecode_size);
+    out_bytecode.resize(static_cast<u32>(kSignatureSize + bytecode_size));
+    SDL_memcpy(out_bytecode.data(), kBytecodeSignature, kSignatureSize);
+    SDL_memcpy(out_bytecode.data() + kSignatureSize, bytecode, bytecode_size);
     free(bytecode);
     return true;
 }
