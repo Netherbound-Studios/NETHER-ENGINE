@@ -99,6 +99,8 @@ foreach(t Luau.Common Luau.Ast Luau.Bytecode Luau.Compiler Luau.Config Luau.Anal
         target_compile_options(${t} PRIVATE /EHsc)
     endif()
 endforeach()
+# Luau's type checker has a few set-but-unused locals that clang reports; not ours to fix.
+target_compile_options(Luau.Analysis PRIVATE $<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-Wno-unused-but-set-variable>)
 # Parts of Luau games don't use (type checker, JIT, CLI helpers): only built on request.
 foreach(t Luau.Analysis Luau.CodeGen Luau.Require Luau.Config Luau.CLI.lib Luau.Inliner isocline)
     if(TARGET ${t})

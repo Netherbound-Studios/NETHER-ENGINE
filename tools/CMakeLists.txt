@@ -72,6 +72,8 @@ FetchContent_Declare(luau
     SYSTEM  # third-party headers: no /W4 warnings from them
 )
 FetchContent_MakeAvailable(luau)
+# set-but-unused locals in Luau's type checker that clang reports; not ours to fix
+target_compile_options(Luau.Analysis PRIVATE $<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-Wno-unused-but-set-variable>)
 
 # ---- nova_pak ----
 add_executable(nova_pak pak/main.cpp)
