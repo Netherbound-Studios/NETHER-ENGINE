@@ -6,6 +6,8 @@
 #include "nova/lua/lua.h"
 #include "nova/nova.h"
 #include "pak_format.h"
+#include "luau_check.h"
+#include "nova_definitions.h"  // engine/lua/types/nova.d.luau, embedded
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
@@ -36,6 +38,9 @@ constexpr const char* kUsage =
     "      --name <name>            the exe's name (default: conf.luau's title)\n"
     "      --out <dir>              where to put it (default: dist)\n"
     "      --exclude <suffix>       leave out files whose path ends with <suffix> (repeatable)\n"
+    "  nova check <folder>          type-check the scripts against the NOVA API (--strict: strict mode)\n"
+    "  nova editor <folder>         set up VS Code (Luau Language Server) for the game: autocomplete\n"
+    "                               and type checking of the nova API (nova new does this too)\n"
     "  nova --version\n"
     "\n"
     "API reference: docs/lua-api.md (next to this exe in the NOVA download).\n";
@@ -134,6 +139,8 @@ function nova.draw()
 end
 )LUAU";
 
+bool write_editor_files(const char* root);
+
 int cmd_new(int argc, char** argv) {
     if (argc != 3) {
         fprintf(stderr, "usage: nova new <folder>\n");
@@ -171,8 +178,86 @@ int cmd_new(int argc, char** argv) {
         fprintf(stderr, "cannot write into '%s': %s\n", root, SDL_GetError());
         return 1;
     }
+    write_editor_files(root);  // editor comfort: a failure is reported, not fatal
     printf("Created %sconf.luau and %smain.luau\nRun it:   nova \"%s\"\n", root, root, argv[2]);
     return 0;
+}
+
+// ---- nova editor / nova check
+
+constexpr const char* kVsCodeSettings = R"JSON({
+    "luau-lsp.platform.type": "standard",
+    "luau-lsp.types.definitionFiles": [".nova/nova.d.luau"],
+    "luau-lsp.sourcemap.enabled": false
+}
+)JSON";
+
+// Writes <root>.nova/nova.d.luau (always: it belongs to NOVA and follows its
+// version) and .vscode/settings.json (only if missing: it's the developer's).
+bool write_editor_files(const char* root) {
+    char path[1200];
+    SDL_snprintf(path, sizeof(path), "%s.nova", root);
+    SDL_CreateDirectory(path);
+    SDL_snprintf(path, sizeof(path), "%s.nova/nova.d.luau", root);
+    if (!write_file(path, nova_definitions, nova_definitions_size)) {
+        fprintf(stderr, "cannot write '%s': %s\n", path, SDL_GetError());
+        return false;
+    }
+    SDL_snprintf(path, sizeof(path), "%s.vscode/settings.json", root);
+    if (is_file(path)) {
+        printf("Kept your %s: for nova autocomplete it needs\n%s", path, kVsCodeSettings);
+        return true;
+    }
+    SDL_snprintf(path, sizeof(path), "%s.vscode", root);
+    SDL_CreateDirectory(path);
+    SDL_snprintf(path, sizeof(path), "%s.vscode/settings.json", root);
+    if (!write_file(path, kVsCodeSettings, SDL_strlen(kVsCodeSettings))) {
+        fprintf(stderr, "cannot write '%s': %s\n", path, SDL_GetError());
+        return false;
+    }
+    return true;
+}
+
+int cmd_editor(int argc, char** argv) {
+    if (argc != 3) {
+        fprintf(stderr, "usage: nova editor <folder>\n");
+        return 1;
+    }
+    char root[1024];
+    folder_path(argv[2], root, sizeof(root));
+    if (!is_dir(root)) {
+        fprintf(stderr, "no folder '%s'\n", root);
+        return 1;
+    }
+    if (!write_editor_files(root)) return 1;
+    printf("Set up %s for VS Code: open the folder and install the \"Luau Language Server\" extension.\n", root);
+    return 0;
+}
+
+int cmd_check(int argc, char** argv) {
+    const char* folder = nullptr;
+    bool        strict = false;
+    for (int i = 2; i < argc; ++i) {
+        if (SDL_strcmp(argv[i], "--strict") == 0) strict = true;
+        else if (argv[i][0] != '-' && !folder) folder = argv[i];
+        else {
+            fprintf(stderr, "usage: nova check <folder> [--strict]\n");
+            return 1;
+        }
+    }
+    if (!folder) {
+        fprintf(stderr, "usage: nova check <folder> [--strict]\n");
+        return 1;
+    }
+    char root[1024];
+    folder_path(folder, root, sizeof(root));
+    if (!is_dir(root)) {
+        fprintf(stderr, "no folder '%s'\n", root);
+        return 1;
+    }
+    const int errors = nova_luau_check(reinterpret_cast<const char*>(nova_definitions), nova_definitions_size,
+                                       "nova.d.luau", root, nullptr, 0, strict, false);
+    return errors == 0 ? 0 : 1;
 }
 
 // ---- nova package
@@ -415,6 +500,8 @@ int run_tool(int argc, char** argv) {
     const char* cmd = argv[1];
     if (SDL_strcmp(cmd, "new") == 0) return cmd_new(argc, argv);
     if (SDL_strcmp(cmd, "package") == 0) return cmd_package(argc, argv);
+    if (SDL_strcmp(cmd, "check") == 0) return cmd_check(argc, argv);
+    if (SDL_strcmp(cmd, "editor") == 0) return cmd_editor(argc, argv);
     if (SDL_strcmp(cmd, "help") == 0 || SDL_strcmp(cmd, "--help") == 0 || SDL_strcmp(cmd, "-h") == 0) {
         printf("%s", kUsage);
         return 0;

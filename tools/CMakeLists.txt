@@ -51,6 +51,7 @@ FetchContent_Declare(luau
     URL_HASH SHA256=ba0305786382ea428a79cf6db3a89fef7ae56e129e188cd7d0d791949c21f031
     DOWNLOAD_EXTRACT_TIMESTAMP ON
     EXCLUDE_FROM_ALL
+    SYSTEM  # third-party headers: no /W4 warnings from them
 )
 FetchContent_MakeAvailable(luau)
 
@@ -63,3 +64,12 @@ if(MSVC)
 endif()
 
 install(TARGETS nova_pak RUNTIME DESTINATION bin)
+
+# ---- nova_luau_check: type-checks Lua games against nova.d.luau (engine tests) ----
+add_executable(nova_luau_check luau_check/main.cpp luau_check/luau_check.cpp)
+target_link_libraries(nova_luau_check PRIVATE Luau.Analysis)
+if(MSVC)
+    target_compile_options(nova_luau_check PRIVATE /W4 /utf-8 /EHsc)
+    target_link_options(nova_luau_check PRIVATE /STACK:8388608)  # the type checker recurses deeply
+endif()
+install(TARGETS nova_luau_check RUNTIME DESTINATION bin)

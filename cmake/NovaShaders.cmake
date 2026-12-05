@@ -16,6 +16,7 @@ set(NOVA_PAK     "" CACHE FILEPATH "Prebuilt nova_pak (required when NOVA_SHADER
 if(NOVA_SHADERC)
     set(NOVA_SHADERC_EXE ${NOVA_SHADERC} CACHE INTERNAL "")
     set(NOVA_PAK_EXE ${NOVA_PAK} CACHE INTERNAL "")
+    set(NOVA_LUAU_CHECK_EXE "" CACHE INTERNAL "")  # tests skip the type checks
     set(NOVA_SHADERC_TARGET "" CACHE INTERNAL "")
 else()
     if(CMAKE_HOST_WIN32)
@@ -26,6 +27,7 @@ else()
     set(_tools_prefix ${CMAKE_BINARY_DIR}/host-tools)
     set(NOVA_SHADERC_EXE ${_tools_prefix}/install/bin/nova_shaderc${_host_exe_suffix} CACHE INTERNAL "")
     set(NOVA_PAK_EXE ${_tools_prefix}/install/bin/nova_pak${_host_exe_suffix} CACHE INTERNAL "")
+    set(NOVA_LUAU_CHECK_EXE ${_tools_prefix}/install/bin/nova_luau_check${_host_exe_suffix} CACHE INTERNAL "")
 
     # Built for the host with its own configure step: no target toolchain file is
     # passed through, so this keeps working when the engine is cross-compiled.
@@ -37,7 +39,7 @@ else()
         BUILD_COMMAND    ${CMAKE_COMMAND} --build <BINARY_DIR> --config Release
         INSTALL_COMMAND  ${CMAKE_COMMAND} --install <BINARY_DIR> --config Release
         BUILD_ALWAYS     ON
-        BUILD_BYPRODUCTS ${NOVA_SHADERC_EXE} ${NOVA_PAK_EXE}
+        BUILD_BYPRODUCTS ${NOVA_SHADERC_EXE} ${NOVA_PAK_EXE} ${NOVA_LUAU_CHECK_EXE}
         USES_TERMINAL_BUILD ON
     )
     set(NOVA_SHADERC_TARGET nova_host_tools CACHE INTERNAL "")

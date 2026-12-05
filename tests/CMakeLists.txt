@@ -23,7 +23,8 @@ nova_add_test(lua_test lua_test.cpp)
 target_link_libraries(lua_test PRIVATE nova::lua Luau.VM)
 target_compile_definitions(lua_test PRIVATE NOVA_TEST_LUA_GAME_DIR="${PROJECT_SOURCE_DIR}/games/lua_demo/"
     NOVA_TEST_TMP_DIR="${CMAKE_CURRENT_BINARY_DIR}/lua_tmp/"
-    NOVA_TEST_LUA_API_DOC="${PROJECT_SOURCE_DIR}/docs/lua-api.md")
+    NOVA_TEST_LUA_API_DOC="${PROJECT_SOURCE_DIR}/docs/lua-api.md"
+    NOVA_TEST_LUA_DEFINITIONS="${PROJECT_SOURCE_DIR}/engine/lua/types/nova.d.luau")
 
 # The Lua demo game runs headless-ish for a few frames on the real runtime; a
 # script error makes it exit with a failure code.
@@ -59,3 +60,18 @@ set_tests_properties(runtime_new_no_overwrite runtime_package_script_error PROPE
 set_tests_properties(runtime_package PROPERTIES FIXTURES_REQUIRED rt_game FIXTURES_SETUP rt_packaged)
 set_tests_properties(runtime_packaged_runs PROPERTIES FIXTURES_REQUIRED rt_packaged)
 set_tests_properties(runtime_help PROPERTIES PASS_REGULAR_EXPRESSION "nova package")
+
+# nova.d.luau (the API's type definitions for editors) stays valid and usable:
+# the demo, the starter from `nova new` and an API workout type-check cleanly
+# with both Luau solvers; a script with mistakes doesn't.
+if(NOVA_LUAU_CHECK_EXE)
+    set(nova_defs ${PROJECT_SOURCE_DIR}/engine/lua/types/nova.d.luau)
+    add_test(NAME types_demo COMMAND ${NOVA_LUAU_CHECK_EXE} --definitions ${nova_defs} ${PROJECT_SOURCE_DIR}/games/lua_demo)
+    add_test(NAME types_demo_old_solver COMMAND ${NOVA_LUAU_CHECK_EXE} --definitions ${nova_defs} --solver=old ${PROJECT_SOURCE_DIR}/games/lua_demo)
+    add_test(NAME types_good COMMAND ${NOVA_LUAU_CHECK_EXE} --definitions ${nova_defs} ${CMAKE_CURRENT_SOURCE_DIR}/luau_check/good)
+    add_test(NAME types_good_old_solver COMMAND ${NOVA_LUAU_CHECK_EXE} --definitions ${nova_defs} --solver=old ${CMAKE_CURRENT_SOURCE_DIR}/luau_check/good)
+    add_test(NAME types_bad COMMAND ${NOVA_LUAU_CHECK_EXE} --definitions ${nova_defs} ${CMAKE_CURRENT_SOURCE_DIR}/luau_check/bad)
+    add_test(NAME types_starter COMMAND ${NOVA_LUAU_CHECK_EXE} --definitions ${nova_defs} ${rt_tmp}/starter)
+    set_tests_properties(types_bad PROPERTIES WILL_FAIL TRUE)
+    set_tests_properties(types_starter PROPERTIES FIXTURES_REQUIRED rt_game)
+endif()

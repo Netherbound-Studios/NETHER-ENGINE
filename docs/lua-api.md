@@ -102,8 +102,20 @@ Logs its arguments, separated by tabs (like `nova.log("info", ...)`). The log sh
 terminal that runs `nova`.
 
 ### require(name) -> module
-Loads `name` once and returns what it returned: `require("ui.button")` runs
-`ui/button.luau` (or `ui/button/init.luau`). Later calls return the same value.
+Loads a module once and returns what it returned; later calls return the same value.
+
+- `require("ui.button")` or `require("ui/button")`: `ui/button.luau` from the game's top folder.
+- `require("./button")`, `require("../ui/button")`: relative to the folder of the script that
+  calls `require` (it can't climb out of the game folder).
+
+A folder name loads its `init.luau`; a trailing `.luau` is allowed. Every way of naming a
+file gives the same module.
+
+### Editor support
+`engine/lua/types/nova.d.luau` (in the runtime download: `docs/nova.d.luau`) declares the
+whole API for the Luau Language Server: autocomplete, signatures and type errors in VS Code.
+`nova new` sets a game up for it; `nova editor <folder>` does it for an existing one, and
+`nova check <folder>` reports type errors from the command line.
 
 ## nova.graphics
 

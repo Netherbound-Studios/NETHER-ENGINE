@@ -6,7 +6,8 @@ local orbs = require("orbs")
 local g, input, audio = nova.graphics, nova.input, nova.audio
 
 local ship_texture, pickup_sound, crash_sound
-local ship, things, score, best, time_left, state
+local ship, things, state
+local score, best, time_left = 0, 0, 0
 
 local function reset()
     ship = { x = 0, y = 0, vx = 0, vy = 0, angle = 0 }

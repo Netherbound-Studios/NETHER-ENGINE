@@ -23,6 +23,19 @@ set_target_properties(nova_runtime PROPERTIES
     OUTPUT_NAME nova
     WIN32_EXECUTABLE FALSE  # a console program in every config
     VS_DEBUGGER_COMMAND_ARGUMENTS "${PROJECT_SOURCE_DIR}/games/lua_demo")
+
+# `nova check`: the Luau type checker with the API definitions. Luau.Analysis
+# uses exceptions, so this part is its own library built with them on (not with
+# nova::options); nova_player and shipped games never link it.
+add_library(nova_luau_check_lib STATIC ${PROJECT_SOURCE_DIR}/tools/luau_check/luau_check.cpp)
+target_include_directories(nova_luau_check_lib PUBLIC ${PROJECT_SOURCE_DIR}/tools/luau_check)
+target_link_libraries(nova_luau_check_lib PRIVATE Luau.Analysis)
+if(MSVC)
+    target_compile_options(nova_luau_check_lib PRIVATE /W4 /utf-8 /EHsc)
+    target_link_options(nova_runtime PRIVATE /STACK:8388608)  # the type checker recurses deeply
+endif()
+target_link_libraries(nova_runtime PRIVATE nova_luau_check_lib)
+nova_embed_file(nova_runtime FILE ${PROJECT_SOURCE_DIR}/engine/lua/types/nova.d.luau SYMBOL nova_definitions)
 # `nova package` copies these from next to nova.exe
 add_dependencies(nova_runtime nova_player)
 add_custom_command(TARGET nova_runtime POST_BUILD
@@ -47,6 +60,7 @@ add_custom_target(package_runtime
     COMMAND ${CMAKE_COMMAND} -E copy ${NOVA_THIRD_PARTY_NOTICES} ${dist_dir}/THIRD_PARTY_NOTICES.txt
     COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/docs/runtime-readme.md ${dist_dir}/README.md
     COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/docs/lua-api.md ${dist_dir}/docs/lua-api.md
+    COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/engine/lua/types/nova.d.luau ${dist_dir}/docs/nova.d.luau
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/games/lua_demo ${dist_dir}/examples/lua_demo
     COMMAND ${CMAKE_COMMAND} -E rm -f ${dist_dir}/examples/lua_demo/CMakeLists.txt
     COMMAND ${CMAKE_COMMAND} -E chdir ${NOVA_PACKAGE_DIR} ${CMAKE_COMMAND} -E tar cf ${dist_name}.zip --format=zip ${dist_name}

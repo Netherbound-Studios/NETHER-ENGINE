@@ -30,22 +30,70 @@ int l_print(lua_State* L) {
     return 0;
 }
 
-// require("ui.button") loads ui/button.luau (or ui/button/init.luau) from the
-// assets once and returns what it returned.
+// Joins the calling script's folder (dir, "" or ending in '/') with a relative
+// module path ("./x", "../ui/x"). False if it climbs out of the game folder.
+bool resolve_relative(const char* dir, const char* rel, char* out, usize size) {
+    char  buf[400];
+    usize n = SDL_strlcpy(buf, dir, sizeof(buf));
+    if (n >= sizeof(buf)) return false;
+    const char* p = rel;
+    while (*p) {
+        const char* end = SDL_strchr(p, '/');
+        const usize len = end ? static_cast<usize>(end - p) : SDL_strlen(p);
+        if (len == 2 && p[0] == '.' && p[1] == '.') {
+            if (n == 0) return false;
+            n -= 1;  // drop the trailing '/' and the last folder
+            while (n > 0 && buf[n - 1] != '/') --n;
+        } else if (!(len == 1 && p[0] == '.') && len > 0) {
+            if (n + len + 1 >= sizeof(buf)) return false;
+            SDL_memcpy(buf + n, p, len);
+            n += len;
+            buf[n++] = '/';
+        }
+        p += len + (end ? 1 : 0);
+    }
+    if (n == 0) return false;
+    buf[n - 1] = '\0';  // no trailing '/'
+    return SDL_strlcpy(out, buf, size) < size;
+}
+
+// require(name) loads a module once and returns what it returned. Names:
+//   "ui.button" or "ui/button"   ui/button.luau from the game's top folder
+//   "./button", "../ui/button"   relative to the calling script's folder
+// ".luau" may be included; a folder loads its init.luau.
 int l_require(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
 
+    char       base[400];
+    const bool relative = name[0] == '.' && (name[1] == '/' || (name[1] == '.' && name[2] == '/'));
+    if (relative) {
+        char      dir[400] = "";
+        lua_Debug ar;
+        if (lua_getinfo(L, 1, "s", &ar) && ar.source && ar.source[0] == '@') {
+            SDL_strlcpy(dir, ar.source + 1, sizeof(dir));
+            char* slash = SDL_strrchr(dir, '/');
+            if (slash) slash[1] = '\0';
+            else dir[0] = '\0';
+        }
+        if (!resolve_relative(dir, name, base, sizeof(base))) {
+            luaL_error(L, "require('%s'): the path leaves the game folder", name);
+        }
+    } else {
+        SDL_strlcpy(base, name, sizeof(base));
+        if (!SDL_strchr(base, '/')) {  // dotted module name
+            for (char* c = base; *c; ++c) {
+                if (*c == '.') *c = '/';
+            }
+        }
+    }
+    const usize base_len = SDL_strlen(base);
+    if (base_len > 5 && SDL_strcmp(base + base_len - 5, ".luau") == 0) base[base_len - 5] = '\0';
+
     lua_getfield(L, LUA_REGISTRYINDEX, "nova_modules");
-    lua_getfield(L, -1, name);
+    lua_getfield(L, -1, base);  // keyed by file, so "ui.button" and "./button" share one module
     if (!lua_isnil(L, -1)) return 1;  // cached
     lua_pop(L, 1);
     const int cache = lua_gettop(L);
-
-    char base[400];
-    SDL_strlcpy(base, name, sizeof(base));
-    for (char* c = base; *c; ++c) {
-        if (*c == '.') *c = '/';
-    }
     char path[512];
     SDL_snprintf(path, sizeof(path), "%s.luau", base);
     if (!fs::asset_exists(path)) SDL_snprintf(path, sizeof(path), "%s/init.luau", base);
@@ -70,7 +118,7 @@ int l_require(lua_State* L) {
         lua_pushboolean(L, 1);
     }
     lua_pushvalue(L, -1);
-    lua_setfield(L, cache, name);
+    lua_setfield(L, cache, base);
     return 1;
 }
 

@@ -147,6 +147,47 @@ NOVA_TEST(bytecode_round_trip) {
     lua::shutdown();
 }
 
+// require("./x") and "../x" resolve from the calling script's folder, and share
+// the module cache with root-relative names.
+NOVA_TEST(require_relative_paths) {
+    char dir[512];
+    SDL_snprintf(dir, sizeof(dir), "%srequire/", NOVA_TEST_TMP_DIR);
+    char sub[600];
+    SDL_snprintf(sub, sizeof(sub), "%sscenes/", dir);
+    SDL_CreateDirectory(sub);
+    const char* files[][2] = {
+        {"main.luau", "local game = require('./scenes/game')\n"
+                      "same = require('scenes.game') == game and require('scenes/game.luau') == game\n"
+                      "value = game.value"},
+        {"scenes/game.luau", "local util = require('../util')\n"
+                             "assert(require('./../util') == util)\n"
+                             "return { value = util.n + require('./menu').n }"},
+        {"scenes/menu.luau", "return { n = 2 }"},
+        {"util.luau", "return { n = 40 }"},
+        {"escape.luau", "return require('../outside')"},
+    };
+    for (const auto& f : files) {
+        char path[700];
+        SDL_snprintf(path, sizeof(path), "%s%s", dir, f[0]);
+        SDL_IOStream* io = SDL_IOFromFile(path, "wb");
+        SDL_WriteIO(io, f[1], SDL_strlen(f[1]));
+        SDL_CloseIO(io);
+    }
+
+    fs::set_asset_root(dir);
+    CHECK(lua::init());
+    CHECK(lua::run_file("main.luau"));
+    CHECK(global_number("value") == 42.0);
+    lua_State* L = lua::state();
+    lua_getglobal(L, "same");
+    CHECK(lua_toboolean(L, -1));
+    lua_pop(L, 1);
+    CHECK(!lua::run_file("escape.luau"));
+    CHECK(error_contains("leaves the game folder"));
+    lua::shutdown();
+    fs::set_asset_root(nullptr);
+}
+
 // What shipped games do: scripts in data.pak are precompiled bytecode files.
 NOVA_TEST(precompiled_files_load_like_source) {
     char dir[512];
@@ -453,6 +494,71 @@ NOVA_TEST(every_api_function_is_documented) {
     CHECK(missing == 0);
     lua::shutdown();
     SDL_free(doc);
+}
+
+// engine/lua/types/nova.d.luau (editor types) matches the bindings both ways:
+// nova.<lib>.<fn> is a field of the `type Nova<Lib> = {` block, nova.<fn> of the
+// `declare nova: {` block, and nothing is declared that scripts can't call.
+NOVA_TEST(type_definitions_match_the_api) {
+    size_t defs_size = 0;
+    char*  defs      = static_cast<char*>(SDL_LoadFile(NOVA_TEST_LUA_DEFINITIONS, &defs_size));
+    CHECK(defs != nullptr);
+    if (!defs) return;
+
+    CHECK(lua::init());
+    lua_State* L = lua::state();
+    lua_pushlstring(L, defs, defs_size);
+    lua_setglobal(L, "defs");
+    SDL_free(defs);
+    const char* script = R"LUA(
+        local text = defs:gsub("\r", "")
+        local function block(header)
+            local s, e = text:find(header, 1, true)
+            if not s then return nil end
+            local close = text:find("\n}", e, true)
+            return text:sub(e + 1, close)
+        end
+        local function declared(body)  -- function fields of a block
+            local set = {}
+            for name, ty in body:gmatch("\n    ([%w_]+): ([^\n]*)") do
+                if ty:sub(1, 1) == "(" and ty:sub(1, 2) ~= "((" then set[name] = true end
+            end
+            return set
+        end
+        local problems = {}
+        local function compare(label, runtime, body)
+            if not body then
+                table.insert(problems, `no block for {label}`)
+                return
+            end
+            local types = declared(body)
+            for f, fn in runtime do
+                if type(fn) == "function" and not types[f] then table.insert(problems, `missing: {label}.{f}`) end
+            end
+            for f in types do
+                if type(runtime[f]) ~= "function" then table.insert(problems, `stale: {label}.{f}`) end
+            end
+        end
+        local core = {}
+        for k, v in nova do
+            if type(v) == "function" then
+                core[k] = v
+            elseif type(v) == "table" and k ~= "ext" then
+                local typename = "Nova" .. k:sub(1, 1):upper() .. k:sub(2)
+                compare(`nova.{k}`, v, block(`type {typename} = \{`))
+                local decl = block("declare nova: {") or ""
+                if not decl:find(`\n    {k}: {typename},`, 1, true) then
+                    table.insert(problems, `declare nova lacks {k}: {typename}`)
+                end
+            end
+        end
+        compare("nova", core, block("declare nova: {"))
+        for _, p in problems do print("  nova.d.luau: " .. p) end
+        problem_count = #problems
+    )LUA";
+    CHECK(lua::run_string(script));
+    CHECK(global_number("problem_count") == 0.0);
+    lua::shutdown();
 }
 
 NOVA_TEST(no_leaks_after_shutdown) {

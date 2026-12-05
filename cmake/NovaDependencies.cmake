@@ -43,15 +43,16 @@ FetchContent_MakeAvailable(luau)
 # The VM reports script errors with longjmp instead of C++ exceptions, so a
 # shipped game (which loads precompiled bytecode) needs no exception support.
 target_compile_definitions(Luau.VM PRIVATE LUA_USE_LONGJMP=1)
-# The source compiler does use exceptions internally (it catches its own), so
-# re-enable them for it: NovaOptions strips /EHsc from the global flags.
-foreach(t Luau.Common Luau.Ast Luau.Bytecode Luau.Compiler)
+# The source compiler and the type checker (`nova check`, in the dev runtime only)
+# use exceptions internally (they catch their own), so re-enable them there:
+# NovaOptions strips /EHsc from the global flags.
+foreach(t Luau.Common Luau.Ast Luau.Bytecode Luau.Compiler Luau.Config Luau.Analysis)
     get_target_property(_type ${t} TYPE)
     if(MSVC AND NOT _type STREQUAL "INTERFACE_LIBRARY")
         target_compile_options(${t} PRIVATE /EHsc)
     endif()
 endforeach()
-# Parts of Luau we don't use (type checker, JIT, CLI helpers): only built on request.
+# Parts of Luau games don't use (type checker, JIT, CLI helpers): only built on request.
 foreach(t Luau.Analysis Luau.CodeGen Luau.Require Luau.Config Luau.CLI.lib Luau.Inliner isocline)
     if(TARGET ${t})
         set_target_properties(${t} PROPERTIES EXCLUDE_FROM_ALL ON)

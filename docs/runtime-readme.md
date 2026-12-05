@@ -7,6 +7,7 @@ This folder is everything you need: no compiler, no install.
 | `nova.exe` | runs your game while you make it, creates new games, packages them for release |
 | `nova_player.exe` | the game exe that `nova package` ships (you don't run it directly) |
 | `docs/lua-api.md` | the API reference: every function your scripts can call |
+| `docs/nova.d.luau` | the API's type definitions, for editors (`nova new` copies it into your game) |
 | `examples/lua_demo/` | Orb Runner, a small complete game to read and modify |
 | `THIRD_PARTY_NOTICES.txt` | licenses of the libraries inside; ship it with your game |
 
@@ -60,12 +61,24 @@ function nova.draw()           -- every frame: drawing
 end
 ```
 
-Split your code into modules with `require("enemies")` (loads `enemies.luau`).
+Split your code into modules: `require("enemies")` loads `enemies.luau`,
+`require("./helpers")` loads `helpers.luau` next to the calling script.
 
 The language is [Luau](https://luau.org): Lua 5.1 plus optional types, `+=`, string
-interpolation (`` `score: {score}` ``) and more. If you know Lua, you know it. For syntax
-highlighting and error checking in VS Code, install the *Luau Language Server* extension
-(it doesn't know the `nova` API yet: keep `docs/lua-api.md` open).
+interpolation (`` `score: {score}` ``) and more. If you know Lua, you know it.
+
+## Editor setup
+
+Use [VS Code](https://code.visualstudio.com) with the *Luau Language Server* extension
+(by JohnnyMorganz). `nova new` already set your game folder up for it: open the folder in
+VS Code and you get autocomplete and signatures for every `nova.*` function, and mistakes
+(`nova.graphics.rectt`, a string where a number goes) underlined as you type.
+
+- For a game made another way: `nova editor mygame` (writes `.nova/nova.d.luau` and
+  `.vscode/settings.json`; an existing settings file is kept and the needed lines printed).
+- After updating NOVA, run `nova editor mygame` again to refresh the definitions.
+- `nova check mygame` reports the same errors in the terminal (`--strict` for strict mode,
+  or put `--!strict` at the top of a file).
 
 ## Shipping
 
