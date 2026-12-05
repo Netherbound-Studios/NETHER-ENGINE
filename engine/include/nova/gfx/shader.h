@@ -22,6 +22,9 @@ struct ShaderCode {
     usize                spirv_size;
     const unsigned char* dxil;  // null when built without dxc
     usize                dxil_size;
+    const unsigned char* msl;  // Metal: source text (NUL-terminated), null without NOVA_SHADERS_MSL
+    usize                msl_size;
+    const char*          msl_entry;  // SPIRV-Cross renames main (reserved in MSL)
     u32                  num_samplers;
     u32                  num_storage_textures;
     u32                  num_storage_buffers;

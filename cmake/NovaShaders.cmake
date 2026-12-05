@@ -1,5 +1,6 @@
-# Shader compilation: HLSL -> SPIR-V (nova_shaderc, built from tools/) and
-# HLSL -> DXIL (dxc from the Windows SDK), embedded into generated C++ headers.
+# Shader compilation: HLSL -> SPIR-V (nova_shaderc, built from tools/),
+# HLSL -> DXIL (dxc from the Windows SDK) and, with NOVA_SHADERS_MSL (Apple),
+# SPIR-V -> MSL (SPIRV-Cross, in nova_shaderc), embedded into generated C++ headers.
 #
 #   nova_add_shaders(<target> SOURCES shaders/foo.vert.hlsl shaders/foo.frag.hlsl)
 #
@@ -107,9 +108,14 @@ function(nova_add_shaders target)
             set(dxil_args --dxil ${dxil_file})
         endif()
 
+        set(msl_args "")
+        if(NOVA_SHADERS_MSL)
+            set(msl_args --msl)
+        endif()
+
         add_custom_command(
             OUTPUT  ${header}
-            COMMAND ${NOVA_SHADERC_EXE} --stage ${stage} --name ${ident} ${dxil_args} --out ${header} ${abs}
+            COMMAND ${NOVA_SHADERC_EXE} --stage ${stage} --name ${ident} ${dxil_args} ${msl_args} --out ${header} ${abs}
             DEPENDS ${abs} ${dxil_file} ${NOVA_SHADERC_EXE} ${NOVA_SHADERC_TARGET}
             COMMENT "nova_shaderc ${file_name}"
             VERBATIM)

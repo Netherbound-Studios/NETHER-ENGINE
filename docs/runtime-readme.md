@@ -92,8 +92,14 @@ precompiled) and `THIRD_PARTY_NOTICES.txt`. Zip that folder and ship it: players
 nothing else. Options: `--name <exe name>`, `--out <folder>`, `--exclude <suffix>`
 (e.g. `--exclude .psd`). Files and folders starting with `.` are left out.
 
-Players can mod your game: a folder (or `.pak`) inside `mods/` next to the exe overrides
-your files by path, scripts included.
+On macOS you get `dist/<title>/<title>.app` (with `data.pak` and the icon inside it)
+next to `THIRD_PARTY_NOTICES.txt`. The app is signed ad-hoc: it runs on your Mac, but
+other Macs warn about a downloaded app until it is signed with an Apple Developer ID
+and notarized (`codesign` + `xcrun notarytool` on the finished `.app`). Zip it with
+`ditto -c -k --keepParent dist/<title> <title>.zip` to keep the signature intact.
+
+Players can mod your game: a folder (or `.pak`) inside `mods/` next to the exe (on macOS,
+next to the `.app`) overrides your files by path, scripts included.
 
 Give the exe your icon and version info in `conf.luau`: `icon = "icon.png"` (a square PNG,
 256x256 is ideal; it's also the window icon while you develop), `version = "1.2.0"`,

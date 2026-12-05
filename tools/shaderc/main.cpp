@@ -1,9 +1,10 @@
 // nova_shaderc: compiles one HLSL shader to SPIR-V, reflects its resource
 // counts, and writes a C++ header embedding the SPIR-V plus (optionally) a
-// DXIL blob compiled separately by dxc.
+// DXIL blob compiled separately by dxc, and (--msl) Metal Shading Language
+// translated from the SPIR-V by SPIRV-Cross (engine/src/gfx/msl_from_spirv.h).
 //
 //   nova_shaderc --stage vert|frag --name sprite_vert [--entry main]
-//                [--dxil sprite.vert.dxil] [--disasm] --out sprite_vert.h sprite.vert.hlsl
+//                [--dxil sprite.vert.dxil] [--msl] [--disasm] --out sprite_vert.h sprite.vert.hlsl
 //
 // SDL_GPU binding rules (see SDL_CreateGPUShader) for HLSL sources:
 //   vertex:   t/s registers in space0, cbuffers (b) in space1
@@ -18,7 +19,10 @@
 #include <SPIRV/GlslangToSpv.h>
 #include <SPIRV/disassemble.h>
 
+#include "msl_from_spirv.h"
+
 #include <cstdio>
+#include <exception>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -35,6 +39,7 @@ struct Options {
     std::string output;
     std::string dxil;
     bool        disasm = false;
+    bool        msl    = false;
 };
 
 struct Counts {
@@ -70,6 +75,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--out") { if (!value(o.output)) return false; }
         else if (a == "--dxil") { if (!value(o.dxil)) return false; }
         else if (a == "--disasm") { o.disasm = true; }
+        else if (a == "--msl") { o.msl = true; }
         else if (!a.empty() && a[0] == '-') { return false; }
         else { o.input = a; }
     }
@@ -107,7 +113,7 @@ int main(int argc, char** argv) {
     Options o;
     if (!parse_args(argc, argv, o)) {
         return fail("usage: nova_shaderc --stage vert|frag --name <ident> [--entry main] "
-                    "[--dxil file] [--disasm] --out <header> <input.hlsl>");
+                    "[--dxil file] [--msl] [--disasm] --out <header> <input.hlsl>");
     }
 
     EShLanguage stage;
@@ -168,6 +174,15 @@ int main(int argc, char** argv) {
 
     glslang::FinalizeProcess();
 
+    nova_msl::Output msl;
+    if (o.msl) {
+        try {
+            msl = nova_msl::spirv_to_msl(spirv.data(), spirv.size(), o.entry.c_str());
+        } catch (const std::exception& e) {
+            return fail("SPIR-V -> MSL failed for " + o.input + ": " + e.what());
+        }
+    }
+
     std::vector<unsigned char> dxil;
     if (!o.dxil.empty() && !read_file(o.dxil, dxil)) return fail("cannot read " + o.dxil);
 
@@ -179,9 +194,13 @@ int main(int argc, char** argv) {
 
     const std::string spirv_ident = o.name + "_spirv";
     const std::string dxil_ident  = o.name + "_dxil";
+    const std::string msl_ident   = o.name + "_msl";
     write_bytes(h, spirv_ident.c_str(), reinterpret_cast<const unsigned char*>(spirv.data()),
                 spirv.size() * sizeof(unsigned int));
     if (!dxil.empty()) write_bytes(h, dxil_ident.c_str(), dxil.data(), dxil.size());
+    if (o.msl) {  // text, NUL-terminated; the size excludes the NUL
+        write_bytes(h, msl_ident.c_str(), reinterpret_cast<const unsigned char*>(msl.source.c_str()), msl.source.size() + 1);
+    }
 
     h << "inline constexpr nova::gfx::ShaderCode " << o.name << " = {\n"
       << "    " << stage_enum << ",\n"
@@ -192,6 +211,11 @@ int main(int argc, char** argv) {
     } else {
         h << "    nullptr, 0,\n";
     }
+    if (o.msl) {
+        h << "    " << msl_ident << ", sizeof(" << msl_ident << ") - 1, \"" << msl.entry << "\",\n";
+    } else {
+        h << "    nullptr, 0, nullptr,\n";
+    }
     h << "    " << counts.samplers << ", " << counts.storage_textures << ", " << counts.storage_buffers
       << ", " << counts.uniform_buffers << ",\n"
       << "};\n\n"
@@ -201,8 +225,8 @@ int main(int argc, char** argv) {
     if (!out) return fail("cannot write " + o.output);
     out << h.str();
 
-    std::printf("nova_shaderc: %s (spirv %zu B, dxil %zu B, samplers %d, uniform buffers %d)\n",
-                o.name.c_str(), spirv.size() * sizeof(unsigned int), dxil.size(), counts.samplers,
+    std::printf("nova_shaderc: %s (spirv %zu B, dxil %zu B, msl %zu B, samplers %d, uniform buffers %d)\n",
+                o.name.c_str(), spirv.size() * sizeof(unsigned int), dxil.size(), msl.source.size(), counts.samplers,
                 counts.uniform_buffers);
     return 0;
 }

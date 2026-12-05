@@ -402,7 +402,18 @@ void mount_defaults() {
     char path[kMaxPath];
     SDL_snprintf(path, sizeof(path), "%sdata.pak", base);
     if (file_exists(path)) mount_pak(path);
-    SDL_snprintf(path, sizeof(path), "%smods", base);
+    // mods/ next to the exe; in a macOS app bundle (base = X.app/Contents/Resources/,
+    // where data.pak is) next to X.app instead: changing the bundle breaks its signature.
+    const char* bundle_tail = ".app/Contents/Resources/";
+    const usize base_len    = SDL_strlen(base);
+    const usize tail_len    = SDL_strlen(bundle_tail);
+    if (base_len > tail_len && SDL_strcmp(base + base_len - tail_len, bundle_tail) == 0) {
+        usize dir_len = base_len - tail_len;  // ends at the bundle's name
+        while (dir_len > 0 && base[dir_len - 1] != '/') --dir_len;
+        SDL_snprintf(path, sizeof(path), "%.*smods", static_cast<int>(dir_len), base);
+    } else {
+        SDL_snprintf(path, sizeof(path), "%smods", base);
+    }
     const i32 mods = mount_mods(path);
     if (mods > 0) NOVA_INFO("%d mod(s) mounted", mods);
 }

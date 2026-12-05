@@ -15,7 +15,8 @@
 //
 // At startup the engine mounts "<exe dir>/data.pak" if it exists, then every
 // subfolder and .pak in "<exe dir>/mods/" in alphabetical order, so mods can
-// replace or add any asset or script.
+// replace or add any asset or script. In a macOS app bundle "<exe dir>" is
+// Contents/Resources/ (data.pak) and mods/ sits next to the .app.
 
 #include "nova/core/array.h"
 #include "nova/core/types.h"

@@ -1,6 +1,6 @@
 # nova_add_game(<name> SOURCES <files...> [ASSETS <dir>]
 #               [PRODUCT <display name>] [VERSION <x.y.z>] [COMPANY <text>]
-#               [COPYRIGHT <text>] [ICON <file.ico>])
+#               [COPYRIGHT <text>] [ICON <file.ico>] [BUNDLE_ID <com.studio.game>])
 #
 # Creates a game executable linked against the engine. The engine owns the
 # program entry point (SDL main callbacks); the game only implements nova_main().
@@ -8,7 +8,9 @@
 # which is where nova::fs::read_asset looks by default in development. Packaged
 # builds read the same files from data.pak instead (see NovaPackage.cmake).
 # PRODUCT/VERSION/COMPANY/COPYRIGHT/ICON go into the Windows exe resources
-# (Explorer icon, Properties > Details) and name the packaged build.
+# (Explorer icon, Properties > Details) and name the packaged build. On macOS
+# they fill the packaged .app's Info.plist; ICON (.ico, .png or .icns) becomes its
+# icon.icns. BUNDLE_ID: the app's CFBundleIdentifier (default com.<company>.<name>).
 #
 # nova_add_lua_game(<name> FOLDER <dir> [EXTENSIONS <ext>...] [PRODUCT ...] [VERSION ...] ...)
 #
@@ -34,7 +36,7 @@ set(NOVA_DEFAULT_ICON   ${CMAKE_CURRENT_LIST_DIR}/../engine/resources/nova.ico C
 set(NOVA_RC_TEMPLATE    ${CMAKE_CURRENT_LIST_DIR}/nova_game.rc.in CACHE INTERNAL "")
 
 function(nova_add_game name)
-    cmake_parse_arguments(ARG "" "ASSETS;PRODUCT;VERSION;COMPANY;COPYRIGHT;ICON" "SOURCES" ${ARGN})
+    cmake_parse_arguments(ARG "" "ASSETS;PRODUCT;VERSION;COMPANY;COPYRIGHT;ICON;BUNDLE_ID" "SOURCES" ${ARGN})
     if(NOT ARG_PRODUCT)
         set(ARG_PRODUCT ${name})
     endif()
@@ -61,7 +63,27 @@ function(nova_add_game name)
         VS_DEBUGGER_WORKING_DIRECTORY $<TARGET_FILE_DIR:${name}>
         NOVA_PRODUCT "${ARG_PRODUCT}"
         NOVA_VERSION "${ARG_VERSION}"
+        NOVA_COPYRIGHT "${ARG_COPYRIGHT}"
     )
+    if(ARG_ICON)
+        get_filename_component(icon_abs ${ARG_ICON} ABSOLUTE)
+    else()
+        get_filename_component(icon_abs ${NOVA_DEFAULT_ICON} ABSOLUTE)
+    endif()
+    set_target_properties(${name} PROPERTIES NOVA_ICON ${icon_abs})
+    if(NOT ARG_BUNDLE_ID)  # com.<company>.<name>: lowercase, a-z 0-9 - only
+        set(ARG_BUNDLE_ID "")
+        foreach(part "${ARG_COMPANY}" "${name}")
+            if(part STREQUAL "")
+                set(part nova)
+            endif()
+            string(TOLOWER "${part}" part)
+            string(REGEX REPLACE "[^a-z0-9]" "-" part "${part}")
+            string(APPEND ARG_BUNDLE_ID ".${part}")
+        endforeach()
+        set(ARG_BUNDLE_ID "com${ARG_BUNDLE_ID}")
+    endif()
+    set_target_properties(${name} PROPERTIES NOVA_BUNDLE_ID "${ARG_BUNDLE_ID}")
 
     if(WIN32)
         if(ARG_ICON)
@@ -140,7 +162,7 @@ endfunction()
 
 function(nova_add_lua_game name)
     # nova_add_game's keywords are listed too, so EXTENSIONS (a list) stops at them.
-    set(game_keys PRODUCT VERSION COMPANY COPYRIGHT ICON)
+    set(game_keys PRODUCT VERSION COMPANY COPYRIGHT ICON BUNDLE_ID)
     cmake_parse_arguments(ARG "" "FOLDER;${game_keys}" "EXTENSIONS" ${ARGN})
     if(NOT ARG_FOLDER)
         message(FATAL_ERROR "nova_add_lua_game(${name}): FOLDER is required")

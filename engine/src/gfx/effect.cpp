@@ -82,7 +82,7 @@ Output main(Input input) {
 }
 )HLSL";
 
-enum class Backend { None, Dxbc, Spirv };
+enum class Backend { None, Dxbc, Spirv, Msl };
 
 Backend backend() {
     SDL_GPUDevice* dev = device();
@@ -90,6 +90,9 @@ Backend backend() {
     const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(dev);
     if ((formats & SDL_GPU_SHADERFORMAT_DXBC) && detail::dxbc_compiler_available()) return Backend::Dxbc;
     if ((formats & SDL_GPU_SHADERFORMAT_SPIRV) && detail::spirv_compiler_available()) return Backend::Spirv;
+    if ((formats & SDL_GPU_SHADERFORMAT_MSL) && detail::spirv_compiler_available() && detail::msl_compiler_available()) {
+        return Backend::Msl;  // HLSL -> SPIR-V -> MSL
+    }
     return Backend::None;
 }
 
@@ -126,12 +129,13 @@ void tidy_error(char* error, usize size, const char* name) {
     error[out < size ? out : size - 1] = '\0';
 }
 
-SDL_GPUShader* create(SDL_GPUShaderFormat format, SDL_GPUShaderStage stage, const Array<u8>& code, u32 samplers, u32 uniforms) {
+SDL_GPUShader* create(SDL_GPUShaderFormat format, SDL_GPUShaderStage stage, const Array<u8>& code, u32 samplers, u32 uniforms,
+                      const char* entry = "main") {
     SDL_GPUShaderCreateInfo info = {};
     info.format                  = format;
     info.code                    = code.data();
     info.code_size               = code.size();
-    info.entrypoint              = "main";
+    info.entrypoint              = entry;
     info.stage                   = stage;
     info.num_samplers            = samplers;
     info.num_uniform_buffers     = uniforms;
@@ -199,7 +203,17 @@ Effect create_effect(const char* source, usize size, const char* name, char* err
             tidy_error(error, error_size, name);
             return {};
         }
-        fs = create(SDL_GPU_SHADERFORMAT_SPIRV, SDL_GPU_SHADERSTAGE_FRAGMENT, code, 1, 1);
+        if (b == Backend::Msl) {
+            Array<u8> msl;
+            char      entry[64];
+            if (!detail::spirv_to_msl(code, msl, entry, sizeof(entry))) {
+                write_error(error, error_size, "SPIR-V -> MSL translation failed");
+                return {};
+            }
+            fs = create(SDL_GPU_SHADERFORMAT_MSL, SDL_GPU_SHADERSTAGE_FRAGMENT, msl, 1, 1, entry);
+        } else {
+            fs = create(SDL_GPU_SHADERFORMAT_SPIRV, SDL_GPU_SHADERSTAGE_FRAGMENT, code, 1, 1);
+        }
     }
     if (!fs) {
         write_error(error, error_size, "the GPU rejected the compiled shader (see the log)");
@@ -243,7 +257,7 @@ namespace detail {
 bool effect_shaders(Effect effect, SDL_GPUShader*& vs, SDL_GPUShader*& fs) {
     const Slot* s = slot_of(effect);
     if (!s) return false;
-    vs = g.dxbc_vs;  // null on SPIR-V: the engine's sprite vertex shader is SPIR-V already
+    vs = g.dxbc_vs;  // null on SPIR-V/MSL: the engine's sprite vertex shader fits as is
     fs = s->fs;
     return true;
 }

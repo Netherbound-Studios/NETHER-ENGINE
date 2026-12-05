@@ -426,6 +426,25 @@ bool parse_version(const char* text, u16 out[4]) {
     return false;  // more than 4 parts
 }
 
+// macOS CFBundleIdentifier: "com.<organization>.<identity>", lowercase, only
+// a-z 0-9 '-' (other characters become '-').
+void make_bundle_id(const char* organization, const char* identity, char* out, usize size) {
+    usize n      = 0;
+    auto  append = [&](const char* text, bool dots) {
+        for (const char* c = text; *c && n + 1 < size; ++c) {
+            char ch = *c;
+            if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+            const bool ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || (dots && ch == '.');
+            out[n++]      = ok ? ch : '-';
+        }
+    };
+    append("com.", true);
+    append(organization[0] ? organization : "nova", false);
+    if (n + 1 < size) out[n++] = '.';
+    append(identity[0] ? identity : "game", false);
+    out[n] = '\0';
+}
+
 int cmd_package(int argc, char** argv) {
     Scan        scan;
     const char* folder = nullptr;
@@ -485,15 +504,20 @@ int cmd_package(int argc, char** argv) {
         fprintf(stderr, "conf.luau: version '%s' must be numbers like \"1.2.3\"\n", info.version_text);
         return 1;
     }
-    Array<u8> icon;
+    Array<u8> icon, icon_file;
     if (conf.icon[0]) {
-        Array<u8> file;
-        if (!fs::read_asset(conf.icon, file) || !gfx::decode_image(file.data(), file.size(), icon, info.icon_width, info.icon_height)) {
+        if (!fs::read_asset(conf.icon, icon_file) ||
+            !gfx::decode_image(icon_file.data(), icon_file.size(), icon, info.icon_width, info.icon_height)) {
             fprintf(stderr, "conf.luau: cannot load icon '%s' (a PNG in the game folder)\n", conf.icon);
             return 1;
         }
-        info.icon_rgba = icon.data();
+        info.icon_rgba     = icon.data();
+        info.icon_png      = icon_file.data();
+        info.icon_png_size = icon_file.size();
     }
+    char bundle_id[256];
+    make_bundle_id(conf.organization, conf.identity[0] ? conf.identity : conf.title, bundle_id, sizeof(bundle_id));
+    info.bundle_id = bundle_id;
 
     char dest[1200];
     SDL_snprintf(dest, sizeof(dest), "%s/%s/", out, file_name);
@@ -502,27 +526,32 @@ int cmd_package(int argc, char** argv) {
         return 1;
     }
 
+    char error[256];
+    char exe[1400], data_dir[1400];
+    if (!package_layout(dest, file_name, exe, sizeof(exe), data_dir, sizeof(data_dir), error, sizeof(error))) {
+        fprintf(stderr, "%s: %s\n", dest, error);
+        return 1;
+    }
+
     scan_folder(scan, "");
     if (scan.failed) return 1;
     u32 scripts = 0;
-    SDL_snprintf(path, sizeof(path), "%sdata.pak", dest);
+    SDL_snprintf(path, sizeof(path), "%sdata.pak", data_dir);
     if (!write_pak(scan, path, scripts)) return 1;
 
     // the game's exe: the windowed player that ships next to nova.exe
     char player[1200];
     SDL_snprintf(player, sizeof(player), "%snova_player%s", SDL_GetBasePath(), kExeSuffix);
-    SDL_snprintf(path, sizeof(path), "%s%s%s", dest, file_name, kExeSuffix);
     if (!is_file(player)) {
         fprintf(stderr, "missing %s (it ships next to nova%s)\n", player, kExeSuffix);
         return 1;
     }
-    if (!SDL_CopyFile(player, path)) {
-        fprintf(stderr, "cannot write '%s': %s\n", path, SDL_GetError());
+    if (!SDL_CopyFile(player, exe)) {
+        fprintf(stderr, "cannot write '%s': %s\n", exe, SDL_GetError());
         return 1;
     }
-    char error[256];
-    if (!set_exe_resources(path, info, error, sizeof(error))) {
-        fprintf(stderr, "%s: %s\n", path, error);
+    if (!set_exe_resources(exe, info, error, sizeof(error))) {
+        fprintf(stderr, "%s: %s\n", exe, error);
         return 1;
     }
     if (conf.icon[0] && !exe_resources_supported()) {
@@ -537,7 +566,11 @@ int cmd_package(int argc, char** argv) {
     }
 
     printf("Packaged %u files (%u scripts compiled) into %s\n", scan.offsets.size(), scripts, dest);
+#if defined(SDL_PLATFORM_MACOS)
+    printf("Ship the whole folder: %s.app, THIRD_PARTY_NOTICES.txt\n", file_name);
+#else
     printf("Ship the whole folder: %s%s, data.pak, THIRD_PARTY_NOTICES.txt\n", file_name, kExeSuffix);
+#endif
     return 0;
 }
 

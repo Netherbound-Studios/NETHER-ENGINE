@@ -24,6 +24,12 @@ bool spirv_compiler_available();
 bool compile_spirv(const char* source, usize size, const char* name, Array<u8>& out, char* error, usize error_size);
 void spirv_compiler_shutdown();
 
+// effect_msl.cpp: SPIR-V from compile_spirv -> MSL source for Metal, with
+// SPIRV-Cross (when built with NOVA_SHADER_EFFECTS and NOVA_SHADERS_MSL).
+// entry receives the MSL entry point name.
+bool msl_compiler_available();
+bool spirv_to_msl(const Array<u8>& spirv, Array<u8>& out, char* entry, usize entry_size);
+
 }  // namespace nova::gfx::detail
 
 namespace nova::draw::detail {

@@ -50,7 +50,11 @@ add_test(NAME runtime_new COMMAND nova_runtime new ${rt_tmp}/starter)
 add_test(NAME runtime_new_no_overwrite COMMAND nova_runtime new ${rt_tmp}/starter)
 add_test(NAME runtime_new_runs COMMAND nova_runtime ${rt_tmp}/starter --frames 30)
 add_test(NAME runtime_package COMMAND nova_runtime package ${rt_tmp}/starter --out ${rt_tmp}/dist --name Starter)
-add_test(NAME runtime_packaged_runs COMMAND ${rt_tmp}/dist/Starter/Starter${CMAKE_EXECUTABLE_SUFFIX} --frames 30)
+if(APPLE)  # nova package makes Starter.app
+    add_test(NAME runtime_packaged_runs COMMAND ${rt_tmp}/dist/Starter/Starter.app/Contents/MacOS/Starter --frames 30)
+else()
+    add_test(NAME runtime_packaged_runs COMMAND ${rt_tmp}/dist/Starter/Starter${CMAKE_EXECUTABLE_SUFFIX} --frames 30)
+endif()
 add_test(NAME runtime_package_script_error COMMAND nova_runtime package ${CMAKE_CURRENT_SOURCE_DIR}/runtime_bad --out ${rt_tmp}/dist)
 add_test(NAME runtime_help COMMAND nova_runtime --help)
 set_tests_properties(runtime_clean PROPERTIES FIXTURES_SETUP rt_clean)
@@ -69,6 +73,13 @@ if(WIN32)
     # the ship icon: transparent corner, opaque middle
     set_tests_properties(runtime_package_icon_resources PROPERTIES FIXTURES_REQUIRED rt_icon
         PASS_REGULAR_EXPRESSION "2\.3\.4\|Icon Test\|NOVA Tests\|2\.3\.4\|0\|255")
+endif()
+if(APPLE)  # a valid Info.plist with conf.luau's values, the icon, and a sealed signature
+    set(icon_app ${rt_tmp}/dist/IconTest/IconTest.app)
+    add_test(NAME runtime_package_icon_bundle COMMAND sh -c
+        "plutil -lint '${icon_app}/Contents/Info.plist' >/dev/null && codesign --verify --strict '${icon_app}' && test -s '${icon_app}/Contents/Resources/icon.icns' && plutil -extract CFBundleShortVersionString raw '${icon_app}/Contents/Info.plist' && plutil -extract CFBundleIdentifier raw '${icon_app}/Contents/Info.plist'")
+    set_tests_properties(runtime_package_icon_bundle PROPERTIES FIXTURES_REQUIRED rt_icon
+        PASS_REGULAR_EXPRESSION "2\\.3\\.4\ncom\\.")
 endif()
 
 # nova.d.luau (the API's type definitions for editors) stays valid and usable:

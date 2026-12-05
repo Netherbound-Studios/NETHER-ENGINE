@@ -14,7 +14,17 @@ nova_add_game(nova_player SOURCES main.cpp PRODUCT "NOVA Game" VERSION ${PROJECT
 target_link_libraries(nova_player PRIVATE nova::lua)
 nova_link_extensions(nova_player)  # none: pure Lua
 
-nova_add_game(nova_runtime SOURCES main.cpp tools.cpp tools.h exe_resources.h $<IF:$<PLATFORM_ID:Windows>,exe_resources_win32.cpp,exe_resources_none.cpp> PRODUCT "NOVA Runtime" VERSION ${PROJECT_VERSION})
+# `nova package`'s platform part (see exe_resources.h)
+if(WIN32)
+    set(_exe_resources exe_resources_win32.cpp exe_layout_flat.cpp)
+elseif(APPLE)
+    set(_exe_resources exe_resources_macos.cpp)  # <name>.app
+elseif(UNIX)
+    set(_exe_resources exe_resources_posix.cpp exe_layout_flat.cpp)  # restores the execute bit
+else()
+    set(_exe_resources exe_resources_none.cpp exe_layout_flat.cpp)
+endif()
+nova_add_game(nova_runtime SOURCES main.cpp tools.cpp tools.h exe_resources.h ${_exe_resources} PRODUCT "NOVA Runtime" VERSION ${PROJECT_VERSION})
 target_link_libraries(nova_runtime PRIVATE nova::lua)
 nova_link_extensions(nova_runtime)
 target_include_directories(nova_runtime PRIVATE ${PROJECT_SOURCE_DIR}/engine/src/core)  # pak_format.h
@@ -36,6 +46,10 @@ if(MSVC)
 endif()
 target_link_libraries(nova_runtime PRIVATE nova_luau_check_lib)
 nova_embed_file(nova_runtime FILE ${PROJECT_SOURCE_DIR}/engine/lua/types/nova.d.luau SYMBOL nova_definitions)
+if(APPLE)  # the packaged .app's icon when conf.luau has none, and its LSMinimumSystemVersion
+    nova_embed_file(nova_runtime FILE ${NOVA_DEFAULT_ICON} SYMBOL nova_default_icon)
+    target_compile_definitions(nova_runtime PRIVATE NOVA_MACOS_MIN_VERSION="${CMAKE_OSX_DEPLOYMENT_TARGET}")
+endif()
 # `nova package` copies these from next to nova.exe
 add_dependencies(nova_runtime nova_player)
 add_custom_command(TARGET nova_runtime POST_BUILD

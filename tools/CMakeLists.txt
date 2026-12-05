@@ -34,9 +34,27 @@ FetchContent_Declare(glslang
 )
 FetchContent_MakeAvailable(glslang)
 
+# ---- SPIRV-Cross (SPIR-V -> MSL for Metal). Same pin as the engine's copy.
+set(SPIRV_CROSS_CLI             OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_TESTS    OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_HLSL     OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_CPP      OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_REFLECT  OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_C_API    OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_UTIL     OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_SKIP_INSTALL    ON  CACHE BOOL "" FORCE)
+FetchContent_Declare(spirv_cross
+    URL      https://github.com/KhronosGroup/SPIRV-Cross/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz
+    URL_HASH SHA256=f708982e88b763ef5b0394ed468fc2c3628f68cdab89f2e7a946cd628c04e721
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+    SYSTEM
+)
+FetchContent_MakeAvailable(spirv_cross)
+
 # ---- nova_shaderc ----
 add_executable(nova_shaderc shaderc/main.cpp)
-target_link_libraries(nova_shaderc PRIVATE glslang::glslang glslang::glslang-default-resource-limits)
+target_include_directories(nova_shaderc PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/gfx)  # msl_from_spirv.h
+target_link_libraries(nova_shaderc PRIVATE glslang::glslang glslang::glslang-default-resource-limits spirv-cross-msl)
 if(MSVC)
     target_compile_options(nova_shaderc PRIVATE /W4 /utf-8)
 endif()

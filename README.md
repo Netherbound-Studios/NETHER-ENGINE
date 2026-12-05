@@ -10,7 +10,7 @@ A 2D game engine in C++20 on [SDL3](https://libsdl.org), built to make games thr
 
 PC first (Windows today); written to stay portable to consoles through SDL3's console
 ports: no exceptions or RTTI, all platform access through SDL, rendering through SDL_GPU
-(Direct3D 12, Vulkan, Metal later), Luau interpreted only (no JIT).
+(Direct3D 12, Vulkan, Metal), Luau interpreted only (no JIT).
 
 What's in it: sprite/shape/text batching, render targets, blend modes and custom HLSL
 pixel shaders, TrueType fonts, keyboard/mouse/4 gamepads with action bindings, rumble and

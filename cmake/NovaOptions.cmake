@@ -48,6 +48,9 @@ target_compile_features(nova_options INTERFACE cxx_std_20)
 # turns exceptions and RTTI off), the static MSVC runtime, and executables in
 # build/<preset>/bin/<Config>/.
 macro(nova_project_defaults)
+    if(POLICY CMP0156)  # see the engine's CMakeLists: no duplicate-library warnings from Apple's ld
+        cmake_policy(SET CMP0156 NEW)
+    endif()
     if(MSVC)
         string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
         string(REPLACE "/GR" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")

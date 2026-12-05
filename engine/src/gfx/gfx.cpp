@@ -23,10 +23,12 @@ SDL_GPUPresentMode pick_present_mode(bool vsync) {
     return SDL_GPU_PRESENTMODE_VSYNC;
 }
 
-// Shader formats this build can supply (see cmake/NovaShaders.cmake). MSL for
-// Metal will be added with an SPIR-V -> MSL step when Apple targets matter.
+// Shader formats this build can supply (see cmake/NovaShaders.cmake).
 SDL_GPUShaderFormat supported_shader_formats() {
     SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV;
+#if NOVA_SHADERS_MSL
+    formats |= SDL_GPU_SHADERFORMAT_MSL;  // Metal (MSL translated from the SPIR-V)
+#endif
 #if NOVA_SHADERS_DXIL
     formats |= SDL_GPU_SHADERFORMAT_DXIL;
 #ifdef _WIN32
@@ -95,11 +97,15 @@ SDL_GPUShader* create_shader(const ShaderCode& code) {
         info.format    = SDL_GPU_SHADERFORMAT_SPIRV;
         info.code      = code.spirv;
         info.code_size = code.spirv_size;
+    } else if ((available & SDL_GPU_SHADERFORMAT_MSL) && code.msl) {
+        info.format    = SDL_GPU_SHADERFORMAT_MSL;
+        info.code      = code.msl;
+        info.code_size = code.msl_size;
     } else {
         NOVA_ERROR("create_shader: no shader code for backend %s", backend_name());
         return nullptr;
     }
-    info.entrypoint           = code.entry;
+    info.entrypoint           = info.format == SDL_GPU_SHADERFORMAT_MSL ? code.msl_entry : code.entry;
     info.stage                = code.stage == ShaderStage::Vertex ? SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPU_SHADERSTAGE_FRAGMENT;
     info.num_samplers         = code.num_samplers;
     info.num_storage_textures = code.num_storage_textures;
