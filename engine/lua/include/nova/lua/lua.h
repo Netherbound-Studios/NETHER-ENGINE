@@ -75,6 +75,10 @@ struct GameConfig {
     bool resizable        = true;
     bool vsync            = true;
     f32  tick_rate        = 60.0f;   // nova.tick() calls per second
+    char icon[256]        = "";      // PNG in the game folder: window icon; `nova package` makes it the exe icon
+    char version[32]      = "";      // "1.2.3": the packaged exe's version info ("" = 1.0.0)
+    char company[128]     = "";      // packaged exe's version info
+    char copyright[128]   = "";
 };
 bool load_config(const char* asset_path, GameConfig& out);
 

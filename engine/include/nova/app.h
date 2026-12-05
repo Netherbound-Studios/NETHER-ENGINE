@@ -62,6 +62,7 @@ void set_fullscreen(bool on);  // borderless, desktop resolution
 bool is_fullscreen();
 void set_window_min_size(i32 width, i32 height);
 void set_window_title(const char* title);
+bool set_window_icon(const void* rgba, u32 width, u32 height);  // RGBA8, row 0 = top (taskbar, title bar)
 Vec2 window_size();  // pixels
 
 }  // namespace nova

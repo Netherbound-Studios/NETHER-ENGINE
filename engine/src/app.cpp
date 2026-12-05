@@ -61,6 +61,15 @@ void set_window_min_size(i32 width, i32 height) {
 void set_window_title(const char* title) {
     if (g_app.window && title) SDL_SetWindowTitle(g_app.window, title);
 }
+bool set_window_icon(const void* rgba, u32 width, u32 height) {
+    if (!g_app.window || !rgba || width == 0 || height == 0) return false;
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(static_cast<int>(width), static_cast<int>(height), SDL_PIXELFORMAT_RGBA32,
+                                                 const_cast<void*>(rgba), static_cast<int>(width * 4));
+    if (!surface) return false;
+    const bool ok = SDL_SetWindowIcon(g_app.window, surface);  // copies the pixels
+    SDL_DestroySurface(surface);
+    return ok;
+}
 Vec2 window_size() {
     int w = 0, h = 0;
     if (g_app.window) SDL_GetWindowSizeInPixels(g_app.window, &w, &h);

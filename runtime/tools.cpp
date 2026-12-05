@@ -6,6 +6,7 @@
 #include "nova/lua/lua.h"
 #include "nova/nova.h"
 #include "pak_format.h"
+#include "exe_resources.h"
 #include "luau_check.h"
 #include "nova_definitions.h"  // engine/lua/types/nova.d.luau, embedded
 
@@ -100,6 +101,10 @@ return {
     vsync = true,
     -- tick_rate = 60,      -- nova.tick() calls per second
     -- organization = "",   -- save data goes in <user data>/<organization>/<title>/
+    -- icon = "icon.png",   -- window icon; `nova package` also makes it the exe's icon
+    -- version = "1.0.0",   -- for `nova package`: the exe's version info, with:
+    -- company = "",
+    -- copyright = "",
 }
 )LUAU";
 
@@ -403,6 +408,24 @@ void file_name_from(const char* title, char* out, usize size) {
     if (n == 0) SDL_strlcpy(out, "Game", size);
 }
 
+// "1", "1.2", "1.2.3" or "1.2.3.4" (each 0..65535) -> out; missing parts are 0.
+bool parse_version(const char* text, u16 out[4]) {
+    out[0] = out[1] = out[2] = out[3] = 0;
+    const char* p = text;
+    for (int i = 0; i < 4; ++i) {
+        if (*p < '0' || *p > '9') return false;
+        char*               end = nullptr;
+        const unsigned long v   = SDL_strtoul(p, &end, 10);
+        if (v > 65535) return false;
+        out[i] = static_cast<u16>(v);
+        p      = end;
+        if (*p == '\0') return true;
+        if (*p != '.') return false;
+        ++p;
+    }
+    return false;  // more than 4 parts
+}
+
 int cmd_package(int argc, char** argv) {
     Scan        scan;
     const char* folder = nullptr;
@@ -440,19 +463,36 @@ int cmd_package(int argc, char** argv) {
     }
     scan.root = root;
 
+    lua::GameConfig conf;
+    fs::unmount_all();
+    fs::set_asset_root(root);
+    if (fs::asset_exists("conf.luau") && !lua::load_config("conf.luau", conf)) {
+        fprintf(stderr, "conf.luau: %s\n", lua::last_error());
+        return 1;
+    }
     // the name: --name, else conf.luau's title
     char file_name[128];
-    if (name) {
-        file_name_from(name, file_name, sizeof(file_name));
-    } else {
-        lua::GameConfig conf;
-        fs::unmount_all();
-        fs::set_asset_root(root);
-        if (fs::asset_exists("conf.luau") && !lua::load_config("conf.luau", conf)) {
-            fprintf(stderr, "conf.luau: %s\n", lua::last_error());
+    file_name_from(name ? name : conf.title, file_name, sizeof(file_name));
+
+    // the exe's version info and icon, from conf.luau
+    ExeInfo info;
+    info.product      = conf.title;
+    info.file_name    = file_name;
+    info.company      = conf.company;
+    info.copyright    = conf.copyright;
+    info.version_text = conf.version[0] ? conf.version : "1.0.0";
+    if (!parse_version(info.version_text, info.version)) {
+        fprintf(stderr, "conf.luau: version '%s' must be numbers like \"1.2.3\"\n", info.version_text);
+        return 1;
+    }
+    Array<u8> icon;
+    if (conf.icon[0]) {
+        Array<u8> file;
+        if (!fs::read_asset(conf.icon, file) || !gfx::decode_image(file.data(), file.size(), icon, info.icon_width, info.icon_height)) {
+            fprintf(stderr, "conf.luau: cannot load icon '%s' (a PNG in the game folder)\n", conf.icon);
             return 1;
         }
-        file_name_from(conf.title, file_name, sizeof(file_name));
+        info.icon_rgba = icon.data();
     }
 
     char dest[1200];
@@ -479,6 +519,14 @@ int cmd_package(int argc, char** argv) {
     if (!SDL_CopyFile(player, path)) {
         fprintf(stderr, "cannot write '%s': %s\n", path, SDL_GetError());
         return 1;
+    }
+    char error[256];
+    if (!set_exe_resources(path, info, error, sizeof(error))) {
+        fprintf(stderr, "%s: %s\n", path, error);
+        return 1;
+    }
+    if (conf.icon[0] && !exe_resources_supported()) {
+        printf("Note: conf.luau's icon is the window icon; this platform's exe has none.\n");
     }
     char notices[1200];
     SDL_snprintf(notices, sizeof(notices), "%sTHIRD_PARTY_NOTICES.txt", SDL_GetBasePath());

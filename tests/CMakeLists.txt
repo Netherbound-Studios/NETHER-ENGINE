@@ -60,6 +60,16 @@ set_tests_properties(runtime_new_no_overwrite runtime_package_script_error PROPE
 set_tests_properties(runtime_package PROPERTIES FIXTURES_REQUIRED rt_game FIXTURES_SETUP rt_packaged)
 set_tests_properties(runtime_packaged_runs PROPERTIES FIXTURES_REQUIRED rt_packaged)
 set_tests_properties(runtime_help PROPERTIES PASS_REGULAR_EXPRESSION "nova package")
+# conf.luau's icon/version/company become the packaged exe's resources (Windows)
+add_test(NAME runtime_package_icon COMMAND nova_runtime package ${CMAKE_CURRENT_SOURCE_DIR}/runtime_icon --out ${rt_tmp}/dist)
+set_tests_properties(runtime_package_icon PROPERTIES FIXTURES_REQUIRED rt_clean FIXTURES_SETUP rt_icon)
+if(WIN32)
+    add_test(NAME runtime_package_icon_resources COMMAND powershell -NoProfile -Command
+        "$v = (Get-Item '${rt_tmp}/dist/IconTest/IconTest.exe').VersionInfo; Add-Type -AssemblyName System.Drawing; $i = [System.Drawing.Icon]::ExtractAssociatedIcon('${rt_tmp}/dist/IconTest/IconTest.exe').ToBitmap(); \"$($v.FileVersion)|$($v.ProductName)|$($v.CompanyName)|$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)|$($i.GetPixel(0,0).A)|$($i.GetPixel(16,16).A)\"")
+    # the ship icon: transparent corner, opaque middle
+    set_tests_properties(runtime_package_icon_resources PROPERTIES FIXTURES_REQUIRED rt_icon
+        PASS_REGULAR_EXPRESSION "2\.3\.4\|Icon Test\|NOVA Tests\|2\.3\.4\|0\|255")
+endif()
 
 # nova.d.luau (the API's type definitions for editors) stays valid and usable:
 # the demo, the starter from `nova new` and an API workout type-check cleanly

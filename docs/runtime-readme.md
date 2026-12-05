@@ -94,9 +94,12 @@ nothing else. Options: `--name <exe name>`, `--out <folder>`, `--exclude <suffix
 Players can mod your game: a folder (or `.pak`) inside `mods/` next to the exe overrides
 your files by path, scripts included.
 
-The packaged exe has the NOVA icon. A custom icon and version info, or native code
-(Steam, Discord...), need the CMake route: build your game against the NOVA engine
-source with `nova_add_lua_game()` (see the engine's README).
+Give the exe your icon and version info in `conf.luau`: `icon = "icon.png"` (a square PNG,
+256x256 is ideal; it's also the window icon while you develop), `version = "1.2.0"`,
+`company` and `copyright`. Without an icon the exe keeps the NOVA one.
+
+Native code (Steam, Discord...) needs the CMake route: build your game against the NOVA
+engine source with `nova_add_lua_game()` (see the engine's README).
 
 ## Tips
 

@@ -14,7 +14,7 @@ nova_add_game(nova_player SOURCES main.cpp PRODUCT "NOVA Game" VERSION ${PROJECT
 target_link_libraries(nova_player PRIVATE nova::lua)
 nova_link_extensions(nova_player)  # none: pure Lua
 
-nova_add_game(nova_runtime SOURCES main.cpp tools.cpp tools.h PRODUCT "NOVA Runtime" VERSION ${PROJECT_VERSION})
+nova_add_game(nova_runtime SOURCES main.cpp tools.cpp tools.h exe_resources.h $<IF:$<PLATFORM_ID:Windows>,exe_resources_win32.cpp,exe_resources_none.cpp> PRODUCT "NOVA Runtime" VERSION ${PROJECT_VERSION})
 target_link_libraries(nova_runtime PRIVATE nova::lua)
 nova_link_extensions(nova_runtime)
 target_include_directories(nova_runtime PRIVATE ${PROJECT_SOURCE_DIR}/engine/src/core)  # pak_format.h

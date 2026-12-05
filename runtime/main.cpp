@@ -53,10 +53,23 @@ void stop_scripts() {
     lua::shutdown();
 }
 
+// conf.luau's icon (a PNG) on the window; `nova package` also makes it the exe's icon.
+void apply_window_icon() {
+    if (!g_rt.config.icon[0]) return;
+    Array<u8> file, rgba;
+    u32       w = 0, h = 0;
+    if (!fs::read_asset(g_rt.config.icon, file) || !gfx::decode_image(file.data(), file.size(), rgba, w, h)) {
+        NOVA_WARN("conf.luau: cannot load icon '%s'", g_rt.config.icon);
+        return;
+    }
+    set_window_icon(rgba.data(), w, h);
+}
+
 bool on_init(void*) {
     if (g_rt.config.min_width > 0 && g_rt.config.min_height > 0) {
         set_window_min_size(g_rt.config.min_width, g_rt.config.min_height);
     }
+    apply_window_icon();
     lua::extensions_init();  // before the scripts, so nova.ext is filled in
     start_scripts();         // errors show on the error screen
     return true;

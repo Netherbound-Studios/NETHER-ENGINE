@@ -260,6 +260,15 @@ bool compile(const char* source, usize size, const char* chunk_name, Array<u8>& 
 
 namespace nova::lua {
 
+namespace {
+// conf.luau's table is on top of the stack.
+void config_string(lua_State* L, const char* key, char* out, usize size) {
+    lua_getfield(L, -1, key);
+    if (lua_type(L, -1) == LUA_TSTRING) SDL_strlcpy(out, lua_tostring(L, -1), size);
+    lua_pop(L, 1);
+}
+}  // namespace
+
 bool load_config(const char* asset_path, GameConfig& out) {
     lua_State* L = lua_newstate(allocate, nullptr);
     if (!L) return false;
@@ -292,12 +301,12 @@ bool load_config(const char* asset_path, GameConfig& out) {
         out.min_width = static_cast<i32>(detail::field_f32(L, -1, "min_width", 0.0f));
         out.min_height = static_cast<i32>(detail::field_f32(L, -1, "min_height", 0.0f));
         out.tick_rate = SDL_clamp(detail::field_f32(L, -1, "tick_rate", out.tick_rate), 1.0f, 1000.0f);
-        lua_getfield(L, -1, "organization");
-        if (lua_isstring(L, -1)) SDL_strlcpy(out.organization, lua_tostring(L, -1), sizeof(out.organization));
-        lua_pop(L, 1);
-        lua_getfield(L, -1, "identity");
-        if (lua_isstring(L, -1)) SDL_strlcpy(out.identity, lua_tostring(L, -1), sizeof(out.identity));
-        lua_pop(L, 1);
+        config_string(L, "organization", out.organization, sizeof(out.organization));
+        config_string(L, "identity", out.identity, sizeof(out.identity));
+        config_string(L, "icon", out.icon, sizeof(out.icon));
+        config_string(L, "version", out.version, sizeof(out.version));
+        config_string(L, "company", out.company, sizeof(out.company));
+        config_string(L, "copyright", out.copyright, sizeof(out.copyright));
         out.width     = SDL_clamp(out.width, 160, 16384);
         out.height    = SDL_clamp(out.height, 120, 16384);
     }

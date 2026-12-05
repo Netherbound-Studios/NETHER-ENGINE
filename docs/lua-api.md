@@ -52,6 +52,11 @@ return {
     tick_rate = 60,         -- nova.tick() calls per second (1..1000)
     organization = "Me",    -- save data goes in <user data>/<organization>/<identity>/
     identity = "my-game",   -- defaults to title
+    icon = "icon.png",      -- window icon (a PNG; square, 256x256 is ideal); `nova package`
+                            -- also makes it the exe's icon on Windows
+    version = "1.2.0",      -- `nova package`: the exe's version (1 to 4 numbers; default 1.0.0)
+    company = "Me",         -- `nova package`: the exe's company and copyright
+    copyright = "(c) 2026 Me",
 }
 ```
 
