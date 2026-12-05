@@ -96,6 +96,7 @@ target_include_directories(nova_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 set(NOVA_THIRD_PARTY_NOTICES ${CMAKE_BINARY_DIR}/THIRD_PARTY_NOTICES.txt CACHE INTERNAL "")
 set(_notices "This program uses the following third-party software.\n")
 set(_notice_entries
+    "NOVA Engine (zlib license)|${CMAKE_CURRENT_LIST_DIR}/../LICENSE"
     "SDL 3 (zlib license)|${sdl3_SOURCE_DIR}/LICENSE.txt"
     "stb: stb_image, stb_truetype, stb_rect_pack, stb_vorbis (MIT / public domain)|${stb_SOURCE_DIR}/LICENSE"
     "Luau (MIT license)|${luau_SOURCE_DIR}/LICENSE.txt"

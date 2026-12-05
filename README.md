@@ -108,5 +108,9 @@ Engine conventions (for contributors) are in [CLAUDE.md](CLAUDE.md).
 
 ## License
 
+NOVA is released under the [zlib license](LICENSE): use it for anything, commercial games
+included, and change it freely. Crediting NOVA in a shipped game is appreciated but not
+required. Your games, scripts and assets are yours, under any terms you choose.
+
 Third-party licenses are collected into `THIRD_PARTY_NOTICES.txt` at build time and ship
 with every package.

@@ -10,6 +10,7 @@ This folder is everything you need: no compiler, no install.
 | `docs/nova.d.luau` | the API's type definitions, for editors (`nova new` copies it into your game) |
 | `examples/lua_demo/` | Orb Runner, a small complete game to read and modify |
 | `THIRD_PARTY_NOTICES.txt` | licenses of the libraries inside; ship it with your game |
+| `LICENSE.txt` | NOVA's own license (zlib): your games are yours; crediting NOVA is optional |
 
 ## Quick start
 

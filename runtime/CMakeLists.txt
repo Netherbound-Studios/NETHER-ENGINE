@@ -58,6 +58,7 @@ add_custom_target(package_runtime
     COMMAND ${CMAKE_COMMAND} -E make_directory ${dist_dir}/docs ${dist_dir}/examples
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:nova_runtime> $<TARGET_FILE:nova_player> ${dist_dir}
     COMMAND ${CMAKE_COMMAND} -E copy ${NOVA_THIRD_PARTY_NOTICES} ${dist_dir}/THIRD_PARTY_NOTICES.txt
+    COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/LICENSE ${dist_dir}/LICENSE.txt
     COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/docs/runtime-readme.md ${dist_dir}/README.md
     COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/docs/lua-api.md ${dist_dir}/docs/lua-api.md
     COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/engine/lua/types/nova.d.luau ${dist_dir}/docs/nova.d.luau
