@@ -10,7 +10,7 @@ Run it with `nova <folder>`; see [README](../README.md) for the workflow.
 - [conf.luau](#confluau)
 - [Callbacks](#callbacks)
 - [nova](#nova): time, frames, quit, log, `print`, `require`
-- [nova.graphics](#novagraphics): textures, fonts, drawing, camera, render targets
+- [nova.graphics](#novagraphics): textures, fonts, drawing, camera, render targets, shaders
 - [nova.input](#novainput): keyboard, mouse, gamepads, actions
 - [nova.audio](#novaaudio): sounds, music, buses
 - [nova.window](#novawindow)
@@ -256,8 +256,8 @@ by `set_target`.
 #### nova.graphics.set_target(texture?, clear_color?)
 Draws into `texture` (made with `new_texture(w, h, { target = true })`) instead of the
 window, until the next `set_target`; `set_target(nil)` goes back to the window. With
-`clear_color`, the target is cleared first. Only inside `nova.draw`. Camera and blend
-mode reset. Then draw the texture like any other.
+`clear_color`, the target is cleared first. Only inside `nova.draw`. Camera, blend mode
+and shader reset. Then draw the texture like any other.
 
 The usual use is a low-resolution canvas scaled up for crisp pixel art:
 
@@ -274,6 +274,60 @@ function nova.draw()
     g.sprite(canvas, (g.width() - 320 * s) // 2, (g.height() - 180 * s) // 2, { w = 320 * s, h = 180 * s })
 end
 ```
+
+### Shaders
+
+Custom pixel shaders change how what you draw is colored: flashes, outlines, color
+grading, dissolves, CRT screens (draw the game into a render target, then draw that with
+a shader). A shader is a file with one HLSL function:
+
+```hlsl
+// shaders/flash.hlsl: tints toward white by params[0].x (0..1)
+float4 effect(float2 uv, float4 color, float2 pixel) {
+    float4 c = tex(uv) * color;              // what drawing does without a shader
+    c.rgb = lerp(c.rgb, float3(1, 1, 1), params[0].x);
+    return c;
+}
+```
+
+| In the shader | What it is |
+|---|---|
+| `uv` | texture coordinate (0..1) of this pixel |
+| `color` | the draw's color: sprite tint, shape color, text color |
+| `pixel` | position in the target, in pixels ((0,0) = top-left) |
+| `tex(uv)` | the texture being drawn (white for shapes) |
+| `params[0]` .. `params[3]` | `float4`s: the numbers given to `set_shader` |
+| `time` | seconds since the game started |
+| `resolution` | the target's size in pixels (`float2`) |
+
+The language is [HLSL](https://learn.microsoft.com/windows/win32/direct3dhlsl/dx-graphics-hlsl)
+(shader model 5.1): `float2/3/4`, `lerp`, `sin`, `step`, `smoothstep`, `dot`... Shaders are
+compiled when loaded, so F5 picks up changes. Supported with Direct3D 12 (Windows) and
+Vulkan; check `shaders_supported()` to offer a fallback elsewhere.
+
+#### nova.graphics.load_shader(path) -> shader
+Compiles the shader file at `path`. A mistake in it raises an error with the file and
+line, shown on the error screen like a script error.
+
+#### nova.graphics.new_shader(source, name?) -> shader
+Same, from a string of HLSL (`name` labels its errors).
+
+#### nova.graphics.set_shader(shader?, params?)
+Draws what follows with `shader` (`nil`: the default) until the next `set_shader`. Only
+inside `nova.draw`; reset at the start of each frame and by `set_target`. `params`: up to
+16 numbers, filling `params[0].x, .y, .z, .w, params[1].x`... (missing ones are 0).
+
+```lua
+g.set_shader(flash, { hit_timer / 0.2 })
+g.sprite(enemy_texture, x, y)
+g.set_shader()
+```
+
+#### nova.graphics.destroy_shader(shader)
+Frees a shader. Shaders are also freed when the game stops or reloads.
+
+#### nova.graphics.shaders_supported() -> boolean
+Whether shaders work on this computer's graphics backend.
 
 ### Colors
 

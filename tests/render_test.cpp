@@ -403,6 +403,83 @@ NOVA_TEST(texture_wrap_repeat) {
     gfx::destroy_texture(tex);
 }
 
+gfx::Effect make_effect(const char* source, char* error = nullptr, usize error_size = 0) {
+    return gfx::create_effect(source, SDL_strlen(source), "test.hlsl", error, error_size);
+}
+
+// Custom pixel shaders: params, texture sampling through tex(), pixel position,
+// resolution, batching with other draws and the default shader around them.
+NOVA_TEST(shader_effects) {
+    CHECK(gfx::effects_supported());
+    // swaps red and blue of what's drawn, then mixes in params[0]
+    const gfx::Effect swap = make_effect(
+        "float4 effect(float2 uv, float4 color, float2 pixel) {\n"
+        "    float4 c = tex(uv) * color;\n"
+        "    return float4(c.b, c.g, c.r, c.a) + params[0];\n"
+        "}\n");
+    // left half of the target green, right half blue: from pixel / resolution
+    const gfx::Effect halves = make_effect(
+        "float4 effect(float2 uv, float4 color, float2 pixel) {\n"
+        "    return pixel.x < resolution.x * 0.5 ? float4(0, 1, 0, 1) : float4(0, 0, 1, 1);\n"
+        "}\n");
+    CHECK(swap.id != 0 && halves.id != 0 && swap.id != halves.id);
+    const gfx::Texture tex = make_quad_texture();
+
+    Array<u8> px;
+    render(g_target, gfx::kBlack, [&] {
+        draw::rect({0, 0, 8, 8}, {1, 0, 0, 1});  // default shader: red
+        draw::set_effect(swap);
+        draw::rect({8, 0, 8, 8}, {1, 0, 0, 1});  // swapped: blue
+        draw::Sprite s;
+        s.texture  = tex;
+        s.position = {0, 8};
+        s.size     = {16, 16};  // texel (0,0) red -> blue, (1,0) green stays
+        draw::sprite(s);
+        const f32 add[4] = {0.0f, 0.5f, 0.0f, 0.0f};
+        draw::set_effect(swap, add, 4);
+        draw::rect({16, 0, 8, 8}, {1, 0, 0, 1});  // blue + half green
+        draw::set_effect(halves);
+        draw::rect({0, 32, 64, 8}, {1, 1, 1, 1});
+        draw::set_effect({});
+        draw::rect({24, 0, 8, 8}, {1, 0, 0, 1});  // default again
+    }, px);
+    CHECK(near(at(px, 4, 4), 255, 0, 0));
+    CHECK(near(at(px, 12, 4), 0, 0, 255));
+    CHECK(near(at(px, 2, 10), 0, 0, 255));
+    CHECK(near(at(px, 12, 10), 0, 255, 0));
+    CHECK(near(at(px, 20, 4), 0, 128, 255));
+    CHECK(near(at(px, 10, 36), 0, 255, 0));
+    CHECK(near(at(px, 50, 36), 0, 0, 255));
+    CHECK(near(at(px, 28, 4), 255, 0, 0));
+
+    // begin() resets to the default shader; a destroyed effect draws with it
+    render(g_target, gfx::kBlack, [&] {
+        CHECK(draw::effect().id == 0);
+        draw::set_effect(swap);
+        CHECK(draw::effect() == swap);
+        gfx::destroy_effect(swap);
+        draw::rect({0, 0, 8, 8}, {1, 0, 0, 1});
+    }, px);
+    CHECK(near(at(px, 4, 4), 255, 0, 0));
+    CHECK(!gfx::effect_valid(swap));
+    gfx::destroy_effect(swap);  // stale: ignored
+
+    // compile errors come back with the game's file name and line
+    char error[512];
+    const gfx::Effect bad = make_effect("float4 effect(float2 uv, float4 color, float2 pixel) {\n"
+                                        "    return nope;\n"
+                                        "}\n",
+                                        error, sizeof(error));
+    CHECK(bad.id == 0);
+    printf("  (expected) %s\n", error);
+    CHECK(SDL_strstr(error, "test.hlsl") != nullptr);
+    CHECK(SDL_strstr(error, "2") != nullptr);
+    CHECK(SDL_strstr(error, "nope") != nullptr);
+
+    gfx::destroy_effect(halves);
+    gfx::destroy_texture(tex);
+}
+
 NOVA_TEST(decode_image_matches_texture_load) {
     Array<u8> file;
     CHECK(fs::read_file(NOVA_TEST_PNG_PATH, file));

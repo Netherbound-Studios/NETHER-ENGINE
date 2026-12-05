@@ -94,6 +94,11 @@ type NovaGraphics = {
     screen_to_world: (x: number, y: number) -> (number, number),
     world_to_screen: (x: number, y: number) -> (number, number),
     set_blend: (mode: Blend) -> (),
+    load_shader: (path: string) -> Shader,
+    new_shader: (source: string, name: string?) -> Shader,
+    set_shader: (shader: Shader?, params: { number }?) -> (),
+    destroy_shader: (shader: Shader) -> (),
+    shaders_supported: () -> boolean,
     set_target: (texture: Texture?, clear_color: Color?) -> (),
     rgba: (r: number, g: number, b: number, a: number?) -> number,
 }

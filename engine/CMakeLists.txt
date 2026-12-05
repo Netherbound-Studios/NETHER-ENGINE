@@ -6,6 +6,9 @@ add_library(nova_engine STATIC
     src/core/memory.cpp
     src/core/save.cpp
     src/gfx/draw.cpp
+    src/gfx/effect.cpp
+    src/gfx/effect_spirv.cpp
+    $<IF:$<PLATFORM_ID:Windows>,src/gfx/effect_dxbc_win32.cpp,src/gfx/effect_dxbc_none.cpp>
     src/gfx/font.cpp
     src/gfx/gfx.cpp
     src/gfx/stb_image_impl.cpp
@@ -27,7 +30,10 @@ target_link_libraries(nova_engine
     PRIVATE nova::options nova::stb
 )
 
-target_compile_definitions(nova_engine PRIVATE NOVA_SHADERS_DXIL=${NOVA_SHADERS_DXIL})
+target_compile_definitions(nova_engine PRIVATE NOVA_SHADERS_DXIL=${NOVA_SHADERS_DXIL} NOVA_SHADER_EFFECTS=$<BOOL:${NOVA_SHADER_EFFECTS}>)
+if(NOVA_SHADER_EFFECTS)
+    target_link_libraries(nova_engine PRIVATE glslang::glslang glslang::glslang-default-resource-limits)
+endif()
 
 nova_add_shaders(nova_engine
     SOURCES

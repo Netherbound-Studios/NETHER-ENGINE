@@ -1,9 +1,9 @@
 -- Run by ctest through the runtime: draws into a render target from Lua
--- (blend modes, pixel-buffer textures, repeat wrap, blit, circle outlines), then
+-- (blend modes, pixel-buffer textures, repeat wrap, blit, circle outlines, shaders), then
 -- reads it back on the next frame and checks pixels. Any failed assert exits the runtime with 1.
 
 local g = nova.graphics
-local target, tile, shapes
+local target, tile, shapes, shaded, swap, green
 local ticks, checked = 0, false
 
 function nova.init()
@@ -14,6 +14,15 @@ function nova.init()
     buffer.writeu32(px, 4, 0xff00ff00)
     tile = g.new_texture(2, 1, { pixels = px, filter = "nearest", wrap = "repeat" })
     assert(g.texture_size(tile) == 2)
+    -- shaders: from a file, from a string; mistakes raise with file and line
+    assert(g.shaders_supported(), "shaders unsupported")
+    shaded = g.new_texture(20, 4, { target = true })
+    swap = g.load_shader("swap.hlsl")
+    green = g.new_shader("float4 effect(float2 uv, float4 color, float2 pixel) { return float4(0, 1, 0, 1); }", "green.hlsl")
+    local ok, err = pcall(g.new_shader, "float4 effect(float2 uv, float4 color, float2 pixel) {\n  return oops;\n}", "broken.hlsl")
+    assert(not ok and err:find("broken.hlsl", 1, true) and err:find("oops", 1, true), `shader error: {err}`)
+    ok, err = pcall(g.load_shader, "missing.hlsl")
+    assert(not ok and err:find("missing.hlsl", 1, true), `missing shader: {err}`)
 end
 
 function nova.tick()
@@ -51,6 +60,18 @@ function nova.update()
         assert(r == 255 and gg == 255 and bb == 255, `ring {r},{gg},{bb}`)
         r, gg, bb = pixel(s, sw, 20, 20)
         assert(r == 0 and gg == 0 and bb == 0, `ring middle {r},{gg},{bb}`)
+        -- shaders: red drawn through swap is blue; params add green; set_target resets
+        local sh, shw = g.read_texture(shaded)
+        r, gg, bb = pixel(sh, shw, 1, 1)
+        assert(r == 0 and gg == 0 and bb == 255, `swap {r},{gg},{bb}`)
+        r, gg, bb = pixel(sh, shw, 5, 1)
+        assert(r == 0 and gg >= 126 and gg <= 129 and bb == 255, `swap + params {r},{gg},{bb}`)
+        r, gg, bb = pixel(sh, shw, 9, 1)
+        assert(r == 0 and gg == 255 and bb == 0, `string shader {r},{gg},{bb}`)
+        r, gg, bb = pixel(sh, shw, 13, 1)
+        assert(r == 255 and gg == 0 and bb == 0, `default after set_shader() {r},{gg},{bb}`)
+        r, gg, bb = pixel(sh, shw, 17, 1)
+        assert(r == 255 and gg == 0 and bb == 0, `reset by set_target {r},{gg},{bb}`)
         checked = true
     elseif nova.frame() == 58 then
         assert(checked, "pixels were never checked")
@@ -72,6 +93,18 @@ function nova.draw()
         g.blit(tile, 4, 0, 4, 4, 0, 0, 1, 1)
         g.blit(tile, 8, 0, 4, 4, 1, 0, 1, 1, g.rgba(128, 128, 128, 255))
         g.circle_outline(20, 20, 8, g.rgba(255, 255, 255, 255), 2, 48)
+        g.set_target(shaded, g.rgba(0, 0, 0, 255))
+        g.set_shader(swap)
+        g.rect(0, 0, 4, 4, g.rgba(255, 0, 0, 255))
+        g.set_shader(swap, { 0, 0.5 })
+        g.rect(4, 0, 4, 4, g.rgba(255, 0, 0, 255))
+        g.set_shader(green)
+        g.rect(8, 0, 4, 4, g.rgba(255, 0, 0, 255))
+        g.set_shader()
+        g.rect(12, 0, 4, 4, g.rgba(255, 0, 0, 255))
+        g.set_shader(swap)
+        g.set_target(shaded) -- switching targets resets the shader: plain red
+        g.rect(16, 0, 4, 4, g.rgba(255, 0, 0, 255))
         g.set_target(nil)
     end
     g.sprite(target, 0, 0, { w = 64, h = 64 })

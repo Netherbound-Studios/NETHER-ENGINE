@@ -28,6 +28,28 @@ FetchContent_Declare(stb
 )
 FetchContent_MakeAvailable(stb)
 
+# ---- glslang (HLSL -> SPIR-V at runtime for shader effects on Vulkan) --------
+# Same pin as the host tools' copy. Library only, no exceptions/RTTI (its default).
+if(NOVA_SHADER_EFFECTS)
+    set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
+    set(ENABLE_OPT              OFF CACHE BOOL "" FORCE)  # no SPIRV-Tools dependency
+    set(ENABLE_HLSL             ON  CACHE BOOL "" FORCE)
+    set(ENABLE_SPVREMAPPER      OFF CACHE BOOL "" FORCE)
+    set(GLSLANG_TESTS           OFF CACHE BOOL "" FORCE)
+    set(GLSLANG_ENABLE_INSTALL  OFF CACHE BOOL "" FORCE)
+    set(BUILD_EXTERNAL          OFF CACHE BOOL "" FORCE)
+    set(ENABLE_EXCEPTIONS       OFF CACHE BOOL "" FORCE)
+    set(ENABLE_RTTI             OFF CACHE BOOL "" FORCE)
+    set(BUILD_SHARED_LIBS       OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(glslang
+        URL      https://github.com/KhronosGroup/glslang/archive/refs/tags/16.7.0.tar.gz
+        URL_HASH SHA256=68b6beb0d4575fdac61b0530a46a427993543124f751fd08954048b4bf6ec04e
+        DOWNLOAD_EXTRACT_TIMESTAMP ON
+        SYSTEM
+    )
+    FetchContent_MakeAvailable(glslang)
+endif()
+
 # ---- Luau (scripting; used by nova::lua) ------------------------------------
 set(LUAU_BUILD_CLI   OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -73,12 +95,16 @@ target_include_directories(nova_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 # ---- Third-party notices shipped with every packaged game -------------------
 set(NOVA_THIRD_PARTY_NOTICES ${CMAKE_BINARY_DIR}/THIRD_PARTY_NOTICES.txt CACHE INTERNAL "")
 set(_notices "This program uses the following third-party software.\n")
-foreach(_entry
-        "SDL 3 (zlib license)|${sdl3_SOURCE_DIR}/LICENSE.txt"
-        "stb: stb_image, stb_truetype, stb_rect_pack, stb_vorbis (MIT / public domain)|${stb_SOURCE_DIR}/LICENSE"
-        "Luau (MIT license)|${luau_SOURCE_DIR}/LICENSE.txt"
-        "Lua (MIT license, Luau is derived from Lua 5.1)|${luau_SOURCE_DIR}/lua_LICENSE.txt"
-        "ProggyClean font (MIT license)|${CMAKE_CURRENT_LIST_DIR}/licenses/ProggyClean.txt")
+set(_notice_entries
+    "SDL 3 (zlib license)|${sdl3_SOURCE_DIR}/LICENSE.txt"
+    "stb: stb_image, stb_truetype, stb_rect_pack, stb_vorbis (MIT / public domain)|${stb_SOURCE_DIR}/LICENSE"
+    "Luau (MIT license)|${luau_SOURCE_DIR}/LICENSE.txt"
+    "Lua (MIT license, Luau is derived from Lua 5.1)|${luau_SOURCE_DIR}/lua_LICENSE.txt"
+    "ProggyClean font (MIT license)|${CMAKE_CURRENT_LIST_DIR}/licenses/ProggyClean.txt")
+if(NOVA_SHADER_EFFECTS)
+    list(APPEND _notice_entries "glslang (BSD-3-Clause and others, as listed below)|${glslang_SOURCE_DIR}/LICENSE.txt")
+endif()
+foreach(_entry IN LISTS _notice_entries)
     string(REPLACE "|" ";" _parts "${_entry}")
     list(GET _parts 0 _title)
     list(GET _parts 1 _file)

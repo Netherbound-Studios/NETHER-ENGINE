@@ -14,6 +14,7 @@
 #include "nova/gfx/texture.h"
 #include "nova/gfx/font.h"
 #include "nova/gfx/draw.h"
+#include "nova/gfx/effect.h"
 #include "nova/input/input.h"
 #include "nova/audio/audio.h"
 #include "nova/app.h"

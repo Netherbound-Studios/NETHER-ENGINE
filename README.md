@@ -12,10 +12,12 @@ PC first (Windows today); written to stay portable to consoles through SDL3's co
 ports: no exceptions or RTTI, all platform access through SDL, rendering through SDL_GPU
 (Direct3D 12, Vulkan, Metal later), Luau interpreted only (no JIT).
 
-What's in it: sprite/shape/text batching, render targets and blend modes, TrueType fonts,
-keyboard/mouse/4 gamepads with action bindings and rumble, a software audio mixer (WAV,
-OGG, streamed music, buses), a fixed-rate game tick, save data, a virtual file system
-with `.pak` archives and drop-in mods, hot reload of scripts, and one-command packaging.
+What's in it: sprite/shape/text batching, render targets, blend modes and custom HLSL
+pixel shaders, TrueType fonts, keyboard/mouse/4 gamepads with action bindings, rumble and
+text input, a software audio mixer (WAV, OGG, streamed music, buses), a fixed-rate game
+tick, save data, a virtual file system with `.pak` archives and drop-in mods, hot reload
+of scripts, editor autocomplete and type checking for the Lua API, and one-command
+packaging (with your icon and version info).
 
 ## Make a game in Luau (no C++)
 

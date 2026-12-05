@@ -15,6 +15,7 @@
 // Everything between begin() and end() is batched and submitted at end().
 
 #include "nova/core/math.h"
+#include "nova/gfx/effect.h"
 #include "nova/gfx/font.h"
 #include "nova/gfx/gfx.h"
 #include "nova/gfx/texture.h"
@@ -53,6 +54,11 @@ enum class Blend : u8 {
 };
 void  set_blend(Blend blend);
 Blend blend();
+
+// A custom pixel shader (gfx/effect.h) for what's drawn next; {} = the default.
+// params: up to 16 numbers, the effect's params[4] (missing ones are 0). Reset by begin().
+void        set_effect(gfx::Effect effect, const f32* params = nullptr, u32 param_count = 0);
+gfx::Effect effect();
 
 // Size in pixels of the current pass's target (the last one, outside a pass).
 Vec2 target_size();

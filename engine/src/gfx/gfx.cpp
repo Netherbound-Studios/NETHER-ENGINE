@@ -1,3 +1,4 @@
+#include "effect_internal.h"
 #include "gfx_internal.h"
 
 #include "nova/core/log.h"
@@ -28,6 +29,11 @@ SDL_GPUShaderFormat supported_shader_formats() {
     SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV;
 #if NOVA_SHADERS_DXIL
     formats |= SDL_GPU_SHADERFORMAT_DXIL;
+#ifdef _WIN32
+    // shader effects, compiled at runtime (effect_dxbc_win32.cpp). Only with
+    // DXIL: the engine's own shaders have no DXBC build.
+    formats |= SDL_GPU_SHADERFORMAT_DXBC;
+#endif
 #endif
     return formats;
 }
@@ -151,6 +157,7 @@ void shutdown() {
     SDL_WaitForGPUIdle(g_device);
     fonts_shutdown();
     draw::detail::shutdown();
+    effects_shutdown();  // after draw: its pipelines use the effect shaders
     textures_shutdown();
     if (g_window) {
         SDL_ReleaseWindowFromGPUDevice(g_device, g_window);

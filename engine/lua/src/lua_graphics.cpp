@@ -15,6 +15,7 @@ namespace {
 // Everything scripts loaded, freed at lua::shutdown.
 Array<u32>     g_textures;
 Array<u32>     g_fonts;
+Array<u32>     g_shaders;
 gfx::Color     g_background = gfx::rgba(0x101420ff);
 draw::Camera2D g_camera;
 bool           g_world = false;  // camera active (vs screen space)
@@ -224,6 +225,66 @@ int l_set_blend(lua_State* L) {
     static const char* const kModes[] = {"alpha", "additive", "multiply", "opaque", nullptr};
     draw::set_blend(static_cast<draw::Blend>(luaL_checkoption(L, 1, "alpha", kModes)));
     return 0;
+}
+
+// ---- shaders (gfx/effect.h) ----
+
+// Compiles and tracks a shader, or raises the compiler's message as a Lua error.
+int push_new_shader(lua_State* L, const char* source, usize size, const char* name) {
+    char              error[1024];
+    const gfx::Effect e = gfx::create_effect(source, size, name, error, sizeof(error));
+    if (e.id == 0) luaL_error(L, "shader %s:\n%s", name, error);
+    g_shaders.push(e.id);
+    lua_pushnumber(L, e.id);
+    return 1;
+}
+
+int l_load_shader(lua_State* L) {
+    const char* path = luaL_checkstring(L, 1);
+    if (!fs::read_asset(path, g_scratch_file)) luaL_error(L, "cannot read shader '%s'", path);
+    return push_new_shader(L, reinterpret_cast<const char*>(g_scratch_file.data()), g_scratch_file.size(), path);
+}
+
+int l_new_shader(lua_State* L) {
+    size_t      size   = 0;
+    const char* source = luaL_checklstring(L, 1, &size);
+    const char* name   = luaL_optstring(L, 2, "shader");
+    return push_new_shader(L, source, size, name);
+}
+
+int l_set_shader(lua_State* L) {
+    const gfx::Effect e = {lua_isnoneornil(L, 1) ? 0u : detail::arg_handle(L, 1)};
+    f32               params[16] = {};
+    u32               count      = 0;
+    if (!lua_isnoneornil(L, 2)) {
+        luaL_checktype(L, 2, LUA_TTABLE);
+        for (; count < 16; ++count) {
+            lua_rawgeti(L, 2, static_cast<int>(count) + 1);
+            const bool is_number = lua_isnumber(L, -1) != 0;
+            if (is_number) params[count] = static_cast<f32>(lua_tonumber(L, -1));
+            lua_pop(L, 1);
+            if (!is_number) break;
+        }
+    }
+    draw::set_effect(e, params, count);
+    return 0;
+}
+
+int l_destroy_shader(lua_State* L) {
+    const u32 id = detail::arg_handle(L, 1);
+    for (u32 i = 0; i < g_shaders.size(); ++i) {
+        if (g_shaders[i] == id) {
+            gfx::destroy_effect({id});
+            g_shaders.remove_swap(i);
+            break;
+        }
+    }
+    return 0;
+}
+
+int l_shaders_supported(lua_State* L) {
+    lua_pushboolean(L, gfx::effects_supported());
+    return 1;
 }
 
 // ---- frame state ----
@@ -449,6 +510,11 @@ void open_graphics(lua_State* L) {
         {"read_texture", l_read_texture},
         {"set_target", l_set_target},
         {"set_blend", l_set_blend},
+        {"load_shader", l_load_shader},
+        {"new_shader", l_new_shader},
+        {"set_shader", l_set_shader},
+        {"destroy_shader", l_destroy_shader},
+        {"shaders_supported", l_shaders_supported},
         {nullptr, nullptr},
     };
     lua_getglobal(L, "nova");
@@ -460,8 +526,10 @@ void open_graphics(lua_State* L) {
 void release_graphics() {
     for (u32 id : g_textures) gfx::destroy_texture({id});
     for (u32 id : g_fonts) gfx::destroy_font({id});
+    for (u32 id : g_shaders) gfx::destroy_effect({id});
     g_textures.reset();
     g_fonts.reset();
+    g_shaders.reset();
     g_scratch_file.reset();
     g_scratch_pixels.reset();
     g_background = gfx::rgba(0x101420ff);

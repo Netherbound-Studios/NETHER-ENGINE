@@ -25,6 +25,10 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 option(NOVA_BUILD_GAMES   "Build the games under games/" ${PROJECT_IS_TOP_LEVEL})
 option(NOVA_BUILD_TESTS   "Build the engine tests under tests/" ${PROJECT_IS_TOP_LEVEL})
 option(NOVA_BUILD_RUNTIME "Build the standalone nova runtime exe" ${PROJECT_IS_TOP_LEVEL})
+# Runtime-compiled 2D shader effects (gfx/effect.h) on Vulkan need glslang in the
+# engine (~2 MB). Direct3D 12 uses the system's d3dcompiler instead. Off: effects
+# work on D3D12 only. Console toolchains turn it off.
+option(NOVA_SHADER_EFFECTS "Build glslang into the engine for shader effects on Vulkan" ON)
 
 include(NovaOptions)       # compiler flags shared by engine + games (no exceptions / RTTI)
 include(NovaDependencies)  # SDL3 and other third-party code

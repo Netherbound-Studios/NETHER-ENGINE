@@ -2,8 +2,10 @@
 // end() uploads it in one copy pass and replays it as a few draw calls, one per
 // run of (texture, sampler, transform).
 
+#include "effect_internal.h"
 #include "gfx_internal.h"
 
+#include "nova/app.h"
 #include "nova/core/log.h"
 #include "nova/gfx/draw.h"
 #include "nova/gfx/shader.h"
@@ -27,6 +29,8 @@ struct Batch {
     SDL_GPUSampler* sampler;
     u32             matrix;  // index into State::matrices
     Blend           blend;
+    u32             effect;  // gfx::Effect id, 0 = default shader
+    u32             params;  // index into State::params (effects only)
     u32             first_index;
     u32             index_count;
 };
@@ -34,10 +38,25 @@ struct Batch {
 struct PipelineEntry {
     SDL_GPUTextureFormat     format;
     Blend                    blend;
+    u32                      effect;
     SDL_GPUGraphicsPipeline* pipeline;
 };
 
-constexpr i32 kMaxPipelines      = 16;  // target formats x blend modes
+// An effect's fragment uniforms (effect.cpp's cbuffer NovaEffect).
+struct EffectUniforms {
+    f32 params[16];
+    f32 time;
+    f32 pad0[3];
+    f32 resolution[2];
+    f32 pad1[2];
+};
+static_assert(sizeof(EffectUniforms) == 96);
+
+struct EffectParams {
+    f32 v[16];
+};
+
+constexpr i32 kMaxPipelines      = 64;  // target formats x blend modes x effects
 constexpr u32 kInitialBufferSize = 64 * 1024;
 
 struct State {
@@ -58,6 +77,7 @@ struct State {
     Array<u32>    indices;
     Array<Batch>  batches;
     Array<Mat4>   matrices;
+    Array<EffectParams> params;
 
     bool                  in_pass     = false;
     SDL_GPUCommandBuffer* cmd         = nullptr;
@@ -68,6 +88,7 @@ struct State {
     bool                  clear       = false;
     gfx::Color            clear_color = {};
     Blend                 blend       = Blend::Alpha;
+    u32                   effect      = 0;
 
     Stats stats;
 };
@@ -79,9 +100,10 @@ u32 pack_color(gfx::Color c) {
     return byte(c.r) | (byte(c.g) << 8) | (byte(c.b) << 16) | (byte(c.a) << 24);
 }
 
-SDL_GPUGraphicsPipeline* get_pipeline(SDL_GPUTextureFormat format, Blend blend) {
+SDL_GPUGraphicsPipeline* get_pipeline(SDL_GPUTextureFormat format, Blend blend, u32 effect) {
     for (i32 i = 0; i < g.pipeline_count; ++i) {
-        if (g.pipelines[i].format == format && g.pipelines[i].blend == blend) return g.pipelines[i].pipeline;
+        const PipelineEntry& e = g.pipelines[i];
+        if (e.format == format && e.blend == blend && e.effect == effect) return e.pipeline;
     }
     if (g.pipeline_count >= kMaxPipelines) {
         NOVA_ERROR("draw: too many pipelines");
@@ -131,8 +153,15 @@ SDL_GPUGraphicsPipeline* get_pipeline(SDL_GPUTextureFormat format, Blend blend) 
     attributes[2]                        = {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(Vertex, color)};
 
     SDL_GPUGraphicsPipelineCreateInfo info                = {};
-    info.vertex_shader                                    = g.vs;
-    info.fragment_shader                                  = g.fs;
+    SDL_GPUShader* vs = g.vs;
+    SDL_GPUShader* fs = g.fs;
+    if (effect != 0) {
+        SDL_GPUShader* effect_vs = nullptr;
+        if (!gfx::detail::effect_shaders({effect}, effect_vs, fs)) return nullptr;
+        if (effect_vs) vs = effect_vs;
+    }
+    info.vertex_shader                                    = vs;
+    info.fragment_shader                                  = fs;
     info.vertex_input_state.vertex_buffer_descriptions    = &buffer;
     info.vertex_input_state.num_vertex_buffers            = 1;
     info.vertex_input_state.vertex_attributes             = attributes;
@@ -148,7 +177,7 @@ SDL_GPUGraphicsPipeline* get_pipeline(SDL_GPUTextureFormat format, Blend blend) 
         NOVA_ERROR("SDL_CreateGPUGraphicsPipeline failed: %s", SDL_GetError());
         return nullptr;
     }
-    g.pipelines[g.pipeline_count++] = {format, blend, pipeline};
+    g.pipelines[g.pipeline_count++] = {format, blend, effect, pipeline};
     return pipeline;
 }
 
@@ -216,18 +245,24 @@ bool upload_geometry() {
 // Selects the texture/sampler for the next geometry, starting a new batch if needed.
 void use_texture(SDL_GPUTexture* texture, SDL_GPUSampler* sampler) {
     const u32 matrix = g.matrices.size() - 1;
+    const u32 params = g.params.empty() ? 0 : g.params.size() - 1;
     if (!g.batches.empty()) {
         Batch& last = g.batches.back();
-        if (last.texture == texture && last.sampler == sampler && last.matrix == matrix && last.blend == g.blend) return;
+        if (last.texture == texture && last.sampler == sampler && last.matrix == matrix && last.blend == g.blend &&
+            last.effect == g.effect && (g.effect == 0 || last.params == params)) {
+            return;
+        }
         if (last.index_count == 0) {  // nothing drawn with it yet: just retarget
             last.texture = texture;
             last.sampler = sampler;
             last.matrix  = matrix;
             last.blend   = g.blend;
+            last.effect  = g.effect;
+            last.params  = params;
             return;
         }
     }
-    g.batches.push({texture, sampler, matrix, g.blend, g.indices.size(), 0});
+    g.batches.push({texture, sampler, matrix, g.blend, g.effect, params, g.indices.size(), 0});
 }
 
 bool use_white() {
@@ -298,7 +333,9 @@ void begin(gfx::Frame& frame, const Pass& pass) {
     g.indices.clear();
     g.batches.clear();
     g.matrices.clear();
-    g.blend = Blend::Alpha;
+    g.params.clear();
+    g.blend  = Blend::Alpha;
+    g.effect = 0;
     set_screen_space();
 }
 
@@ -328,16 +365,30 @@ void end() {
         const SDL_GPUBufferBinding index_binding = {g.ibuf, 0};
         SDL_BindGPUIndexBuffer(pass, &index_binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
+        EffectUniforms uniforms = {};
+        uniforms.time           = static_cast<f32>(nova::time_seconds());
+        uniforms.resolution[0]  = static_cast<f32>(g.width);
+        uniforms.resolution[1]  = static_cast<f32>(g.height);
+
         u32 bound_matrix = 0xFFFFFFFFu;
+        u32 bound_params = 0xFFFFFFFFu;
         SDL_GPUGraphicsPipeline* bound_pipeline = nullptr;
         for (const Batch& b : g.batches) {
             if (b.index_count == 0) continue;
-            SDL_GPUGraphicsPipeline* pipeline = get_pipeline(g.format, b.blend);
+            // an effect destroyed since it was set draws with the default shader
+            const u32 effect = b.effect != 0 && gfx::effect_valid({b.effect}) ? b.effect : 0;
+            SDL_GPUGraphicsPipeline* pipeline = get_pipeline(g.format, b.blend, effect);
             if (!pipeline) continue;
             if (pipeline != bound_pipeline) {
                 SDL_BindGPUGraphicsPipeline(pass, pipeline);
                 bound_pipeline = pipeline;
                 bound_matrix   = 0xFFFFFFFFu;  // re-push uniforms after a pipeline switch
+                bound_params   = 0xFFFFFFFFu;
+            }
+            if (effect != 0 && b.params != bound_params) {
+                SDL_memcpy(uniforms.params, g.params[b.params].v, sizeof(uniforms.params));
+                SDL_PushGPUFragmentUniformData(g.cmd, 0, &uniforms, sizeof(uniforms));
+                bound_params = b.params;
             }
             if (b.matrix != bound_matrix) {
                 SDL_PushGPUVertexUniformData(g.cmd, 0, &g.matrices[b.matrix], sizeof(Mat4));
@@ -364,6 +415,19 @@ void set_camera(const Camera2D& camera) {
 
 void set_blend(Blend blend) { g.blend = blend; }
 Blend blend() { return g.blend; }
+
+void set_effect(gfx::Effect effect, const f32* params, u32 param_count) {
+    if (!g.in_pass) return;
+    if (effect.id != 0 && !gfx::effect_valid(effect)) effect = {};
+    g.effect = effect.id;
+    if (effect.id == 0) return;
+    EffectParams p = {};
+    if (params) SDL_memcpy(p.v, params, sizeof(f32) * (param_count < 16 ? param_count : 16));
+    // same numbers as last time: keep batching with them
+    if (!g.params.empty() && SDL_memcmp(&g.params.back(), &p, sizeof(p)) == 0) return;
+    g.params.push(p);
+}
+gfx::Effect effect() { return {g.effect}; }
 
 void set_screen_space() {
     if (g.width == 0 || g.height == 0) {
@@ -531,6 +595,17 @@ void push_textured_quad(gfx::Texture texture, const Vec2 p[4], const Vec2 uv[4],
     if (!tex) return;
     use_texture(tex, gfx::detail::texture_sampler(texture));
     push_quad(p, uv, pack_color(color));
+}
+
+void forget_effect(u32 effect_id) {
+    for (i32 i = 0; i < g.pipeline_count;) {
+        if (g.pipelines[i].effect == effect_id) {
+            SDL_ReleaseGPUGraphicsPipeline(gfx::device(), g.pipelines[i].pipeline);
+            g.pipelines[i] = g.pipelines[--g.pipeline_count];
+        } else {
+            ++i;
+        }
+    }
 }
 
 bool init() {

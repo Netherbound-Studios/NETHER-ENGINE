@@ -109,5 +109,8 @@ engine source with `nova_add_lua_game()` (see the engine's README).
   the API reference.
 - Save player data with `nova.save.write("save.json", text)`; read your own data files
   with `nova.fs.read("levels/1.json")`.
+- Shaders: a `.hlsl` file with one `effect()` function gives sprites flashes, outlines,
+  dissolves, or the whole screen a CRT look (draw into a render target, then draw that
+  with the shader). See *Shaders* in the API reference.
 - `nova <folder> --frames 300` runs 300 frames and exits (with code 1 if a script failed),
   for quick automated checks.
