@@ -1,4 +1,4 @@
-# Builds and tests the engine on Windows and macOS on every push and pull
+# Builds and tests the engine on Windows, macOS and Linux on every push and pull
 # request. A tag vX.Y.Z also packages the runtime (nether + nether_player + docs +
 # demo) per platform and publishes them as one GitHub release with a SHA256SUMS
 # file and the install scripts (install/): what Lua developers start from.
@@ -130,9 +130,79 @@ jobs:
           path: dist/NETHER-*-macos.zip
           if-no-files-found: error
 
+  # Ubuntu 22.04 (glibc 2.35) so the binaries run on most current distros and the
+  # Steam Deck; the C++ runtime is linked statically. Tests run in full, GPU ones
+  # included: Mesa's software Vulkan (lavapipe) under a virtual X display.
+  linux:
+    needs: version
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, platform: linux-x64 }
+          - { runner: ubuntu-22.04-arm, platform: linux-arm64 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      CC: gcc-12
+      CXX: g++-12
+    steps:
+      - uses: actions/checkout@v7
+
+      # SDL's documented Linux build dependencies (it loads them at runtime: players
+      # need none of the -dev packages), plus lavapipe + Xvfb for the tests.
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            g++-12 gcc-12 ninja-build pkg-config \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev \
+            libgbm-dev libegl1-mesa-dev libgles2-mesa-dev libwayland-dev libdecor-0-dev libdbus-1-dev \
+            libudev-dev libibus-1.0-dev libvulkan1 mesa-vulkan-drivers xvfb xauth
+          pip3 install --user -q --timeout 120 --retries 5 cmake==3.31.6
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Configure
+        run: cmake --preset ninja
+
+      - name: Build
+        run: cmake --build --preset ninja-release
+
+      - name: Test
+        run: xvfb-run -a ctest --test-dir build/ninja -C Release --output-on-failure
+
+      - name: Package the runtime
+        run: cmake --build --preset ninja-release --target package_runtime
+
+      - name: Install script smoke test
+        run: |
+          export NETHER_HOME="$RUNNER_TEMP/nether-home"
+          sh install/install.sh --from dist/NETHER-*-${{ matrix.platform }}.zip --no-modify-path
+          "$NETHER_HOME/bin/nether" --version
+          "$NETHER_HOME/bin/nether" new "$RUNNER_TEMP/starter"
+          "$NETHER_HOME/bin/nether" package "$RUNNER_TEMP/starter" --out "$RUNNER_TEMP/dist"
+          xvfb-run -a "$RUNNER_TEMP"/dist/starter/starter --frames 20
+          ! ldd "$RUNNER_TEMP"/dist/starter/starter | grep -q libstdc++  # linked in, not needed on the player's system
+          sh install/install.sh --uninstall
+          test ! -e "$NETHER_HOME"
+          # online, once the latest release has this platform: a second run finds it installed
+          if curl -fsSL https://github.com/${{ github.repository }}/releases/latest/download/SHA256SUMS | grep -q "${{ matrix.platform }}"; then
+            sh install/install.sh --no-modify-path
+            sh install/install.sh --no-modify-path | tee "$RUNNER_TEMP/again.txt"
+            grep -q "already installed" "$RUNNER_TEMP/again.txt"
+            sh install/install.sh --uninstall
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nether-runtime-${{ matrix.platform }}
+          path: dist/NETHER-*-${{ matrix.platform }}.zip
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [version, windows, macos]
+    needs: [version, windows, macos, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7  # the install scripts

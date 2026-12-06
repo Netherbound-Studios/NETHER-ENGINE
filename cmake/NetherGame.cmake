@@ -52,6 +52,11 @@ function(nether_add_game name)
 
     add_executable(${name} ${ARG_SOURCES} ${NETHER_ENTRY_SOURCE})
     target_link_libraries(${name} PRIVATE nether::engine nether::options)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # the C++ runtime linked in: a shipped game needs only glibc, not the build
+        # machine's libstdc++ (like the static MSVC runtime on Windows)
+        target_link_options(${name} PRIVATE -static-libstdc++ -static-libgcc)
+    endif()
 
     if(NETHER_STATIC_CRT)  # match the engine (the variable may not reach this scope)
         set_target_properties(${name} PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

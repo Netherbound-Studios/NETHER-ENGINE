@@ -1,5 +1,5 @@
 #!/bin/sh
-# NETHER installer for macOS (and Linux once it has releases).
+# NETHER installer for macOS and Linux (x86_64, arm64).
 #
 #   curl -fsSL https://github.com/Netherbound-Studios/NETHER-ENGINE/releases/latest/download/install.sh | sh
 #
@@ -50,7 +50,13 @@ done
 
 case "$(uname -s)" in
     Darwin) platform=macos ;;
-    Linux) platform=linux-x64 ;;
+    Linux)
+        case "$(uname -m)" in
+            x86_64|amd64) platform=linux-x64 ;;
+            aarch64|arm64) platform=linux-arm64 ;;
+            *) die "no NETHER build for $(uname -m) Linux yet (x86_64 and arm64 only)" ;;
+        esac
+        ;;
     *) die "unsupported system '$(uname -s)'; on Windows use install.ps1" ;;
 esac
 

@@ -9,13 +9,13 @@ A 2D game engine in C++20 on [SDL3](https://libsdl.org), for making games three 
 - **Pure C++**: link the engine library and write the game against its C-style API. See
   [C++ and extensions](cpp.md).
 
-Runs on Windows and macOS (Apple silicon and Intel), rendering through SDL_GPU on Direct3D 12,
-Vulkan or Metal. Written to stay portable to game consoles: no exceptions or RTTI, all
+Runs on Windows, macOS (Apple silicon and Intel) and Linux (x86_64, arm64, Steam Deck),
+rendering through SDL_GPU on Direct3D 12, Vulkan or Metal. Written to stay portable to game consoles: no exceptions or RTTI, all
 platform access through SDL, Luau interpreted only (no JIT).
 
 ## Install
 
-=== "macOS"
+=== "macOS / Linux"
 
     ```sh
     curl -fsSL https://github.com/Netherbound-Studios/NETHER-ENGINE/releases/latest/download/install.sh | sh

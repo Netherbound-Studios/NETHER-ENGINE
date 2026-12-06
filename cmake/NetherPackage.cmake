@@ -22,6 +22,21 @@
 
 # CMAKE_SOURCE_DIR: the top-level project, i.e. the game's repo when the engine is a dependency.
 set(NETHER_PACKAGE_DIR ${CMAKE_SOURCE_DIR}/dist CACHE PATH "Where nether_package() writes dist folders")
+# The platform part of download names: windows-x64, macos (universal), linux-x64, linux-arm64.
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" _nether_cpu)
+if(_nether_cpu MATCHES "^(aarch64|arm64)$")
+    set(_nether_arch arm64)
+else()
+    set(_nether_arch x64)
+endif()
+if(WIN32)
+    set(NETHER_PLATFORM_NAME windows-${_nether_arch} CACHE INTERNAL "")
+elseif(APPLE)
+    set(NETHER_PLATFORM_NAME macos CACHE INTERNAL "")
+else()
+    set(NETHER_PLATFORM_NAME linux-${_nether_arch} CACHE INTERNAL "")
+endif()
+
 set(_nether_check_config ${CMAKE_CURRENT_LIST_DIR}/nether_package_check.cmake CACHE INTERNAL "")
 set(_nether_macos_bundle ${CMAKE_CURRENT_LIST_DIR}/nether_macos_bundle.cmake CACHE INTERNAL "")
 set(_nether_plist_in ${CMAKE_CURRENT_LIST_DIR}/nether_Info.plist.in CACHE INTERNAL "")
@@ -41,13 +56,7 @@ function(nether_package target)
     endif()
 
     string(REPLACE " " "" file_name "${product}")
-    if(WIN32)
-        set(platform windows-x64)
-    elseif(APPLE)
-        set(platform macos)
-    else()
-        set(platform linux-x64)
-    endif()
+    set(platform ${NETHER_PLATFORM_NAME})
     set(dist_name ${file_name}-${version}-${platform})
     set(dist_dir  ${NETHER_PACKAGE_DIR}/${dist_name})
 

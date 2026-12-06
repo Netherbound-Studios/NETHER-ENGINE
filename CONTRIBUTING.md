@@ -10,6 +10,7 @@ before you spend time on it.
 |---|---|---|
 | Windows | [VS 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) ("Desktop development with C++"), git | `cmake --preset vs2022`, `cmake --build --preset vs-debug`, `ctest --preset vs-debug` |
 | macOS | `xcode-select --install`, `brew install cmake ninja` | `cmake --preset ninja`, `cmake --build --preset ninja-debug`, `ctest --preset ninja-debug` |
+| Linux | GCC 12+, CMake 3.26+, Ninja, SDL's dev packages ([list](https://netherbound-studios.github.io/NETHER-ENGINE/cpp/#build-the-engine-from-source)) | same as macOS; GPU tests run on any Vulkan driver, including Mesa's software lavapipe (`xvfb-run ctest ...` without a display) |
 
 Dependencies are fetched and built by CMake (pinned by hash): the first configure takes a
 while. Executables land in `build/<preset>/bin/<Config>/`. Quick checks:

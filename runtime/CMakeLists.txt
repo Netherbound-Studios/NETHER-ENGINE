@@ -59,13 +59,7 @@ add_custom_command(TARGET nether_runtime POST_BUILD
     VERBATIM)
 
 # ---- the download: dist/NETHER-<version>-<platform>/ + .zip
-if(WIN32)
-    set(platform windows-x64)
-elseif(APPLE)
-    set(platform macos)
-else()
-    set(platform linux-x64)
-endif()
+set(platform ${NETHER_PLATFORM_NAME})  # cmake/NetherPackage.cmake
 set(dist_name NETHER-${PROJECT_VERSION}-${platform})
 set(dist_dir  ${NETHER_PACKAGE_DIR}/${dist_name})
 add_custom_target(package_runtime

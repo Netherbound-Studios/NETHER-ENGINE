@@ -1,11 +1,12 @@
 # NETHER ENGINE: make 2D games in Luau
 
-The NETHER download (this folder) is everything you need: no compiler, no other downloads. It works on Windows
-and macOS (Apple silicon and Intel, macOS 11 or newer).
+The NETHER download (this folder) is everything you need: no compiler, no other downloads. It works on Windows,
+macOS (Apple silicon and Intel, macOS 11 or newer) and Linux (x86_64 and arm64, glibc 2.35 or
+newer: Ubuntu 22.04+, the Steam Deck and other current distros).
 
 | File | What it is |
 |---|---|
-| `nether.exe` (`nether` on macOS) | runs your game while you make it, creates new games, packages them for release |
+| `nether.exe` (`nether` on macOS/Linux) | runs your game while you make it, creates new games, packages them for release |
 | `nether_player.exe` (`nether_player`) | the game exe that `nether package` ships (you don't run it directly) |
 | `docs/lua-api.md` | the API reference: every function your scripts can call |
 | `docs/nether.d.luau` | the API's type definitions, for editors (`nether new` copies it into your game) |
@@ -18,7 +19,7 @@ and macOS (Apple silicon and Intel, macOS 11 or newer).
 The easiest way is the install command, which also gives you `nether update`:
 
 ```sh
-# macOS (Terminal)
+# macOS and Linux (Terminal)
 curl -fsSL https://github.com/Netherbound-Studios/NETHER-ENGINE/releases/latest/download/install.sh | sh
 ```
 
@@ -29,7 +30,7 @@ irm https://github.com/Netherbound-Studios/NETHER-ENGINE/releases/latest/downloa
 
 Open a new terminal afterwards. Or use this folder as it is: open a terminal in it (on
 Windows: right-click it > *Open in Terminal*; on macOS: right-click it in Finder >
-*New Terminal at Folder*) and type `nether` (macOS: `./nether`) in place of `nether` below.
+*New Terminal at Folder*) and type `nether` (macOS/Linux: `./nether`) in place of `nether` below.
 
 ## Quick start
 

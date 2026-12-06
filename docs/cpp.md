@@ -17,6 +17,22 @@ native code next to your Luau scripts, or a game written entirely in C++.
     build/ninja/bin/Debug/nether games/lua_demo
     ```
 
+=== "Linux"
+
+    Needs GCC 12+ (or clang 15+), CMake 3.26+, Ninja and SDL's build dependencies. On
+    Ubuntu/Debian:
+
+    ```sh
+    sudo apt install g++-12 ninja-build pkg-config libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev libwayland-dev libdecor-0-dev libdbus-1-dev libudev-dev libibus-1.0-dev
+    cmake --preset ninja
+    cmake --build --preset ninja-debug
+    ctest --preset ninja-debug               # GPU tests need Vulkan (lavapipe works)
+    build/ninja/bin/Debug/nether games/lua_demo
+    ```
+
+    The engine loads X11/Wayland, audio and Vulkan at runtime: players need none of these
+    packages.
+
 === "Windows"
 
     Needs the [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/)
@@ -152,7 +168,7 @@ for its hooks (init, open, update, shutdown) and how to add Lua functions.
 ## Shipping
 
 ```sh
-cmake --build --preset ninja-release --target package_my_game   # macOS
+cmake --build --preset ninja-release --target package_my_game   # macOS, Linux
 cmake --build --preset vs-release --target package_my_game      # Windows
 ```
 
@@ -165,6 +181,10 @@ writes `dist/<Product>-<version>-<platform>/` and a zip:
   default. Set `-DNETHER_CODESIGN_IDENTITY="Developer ID Application: ..."` to sign for
   distribution, then notarize the app. `BUNDLE_ID` in `nether_add_game` sets its
   identifier (default `com.<company>.<name>`).
+
+- **Linux**: the executable, `data.pak` and `THIRD_PARTY_NOTICES.txt`. The C++ runtime
+  is linked in, so it needs only glibc 2.35+ (the build machine's glibc: build on the
+  oldest distro you support). It runs on the Steam Deck as is.
 
 Packaging a Debug build is refused. Players can drop mods into a `mods/` folder next to
 the exe (on macOS, next to the `.app`).

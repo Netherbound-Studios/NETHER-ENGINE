@@ -6,6 +6,10 @@ change the API). A release's notes on GitHub are its section below.
 
 ## [Unreleased]
 
+### Added
+- Linux: x86_64 and arm64 builds (glibc 2.35+: Ubuntu 22.04+, Steam Deck), runtime
+  downloads and the install script; games link the C++ runtime statically.
+
 ### Changed
 - `nether update` (and the install scripts) say the latest version is already installed
   instead of downloading it again; `--force` / `-Force` reinstalls.

@@ -74,6 +74,13 @@ FetchContent_Declare(luau
 FetchContent_MakeAvailable(luau)
 # set-but-unused locals in Luau's type checker that clang reports; not ours to fix
 target_compile_options(Luau.Analysis PRIVATE $<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-Wno-unused-but-set-variable>)
+# GCC 12+ false positives in Luau's sources (std::string -Wrestrict, a GC array
+# bounds check), visible in optimized builds. Third-party: not ours to fix.
+foreach(t Luau.VM Luau.Ast Luau.Compiler Luau.Analysis)
+    if(TARGET ${t})
+        target_compile_options(${t} PRIVATE $<$<CXX_COMPILER_ID:GNU>:-Wno-restrict -Wno-array-bounds>)
+    endif()
+endforeach()
 
 # ---- nether_pak ----
 add_executable(nether_pak pak/main.cpp)
