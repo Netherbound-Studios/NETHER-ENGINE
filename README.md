@@ -1,5 +1,7 @@
 # NETHER ENGINE
 
+**Documentation: https://netherbound-studios.github.io/NETHER-ENGINE/**
+
 A 2D game engine in C++20 on [SDL3](https://libsdl.org), built to make games three ways:
 
 - **Pure Luau**: a folder of scripts and assets, run by the `nether` runtime. No compiler

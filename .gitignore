@@ -14,3 +14,6 @@ compile_commands.json
 # Local notes for Claude Code (not published)
 CLAUDE.local.md
 CLAUDE.md
+
+# The documentation site (mkdocs build)
+/site/

@@ -4,7 +4,7 @@ Everything a game script can call. Scripts are [Luau](https://luau.org) (Lua 5.1
 types, `+=`, string interpolation `` `{x}` `` and more), interpreted, never JIT-compiled.
 
 A game is a folder with `main.luau` (required), `conf.luau` (optional) and its assets.
-Run it with `nether <folder>`; see [README](../README.md) for the workflow.
+Run it with `nether <folder>`; see [Getting started](https://netherbound-studios.github.io/NETHER-ENGINE/getting-started/) for the workflow.
 
 - [Conventions](#conventions)
 - [conf.luau](#confluau)

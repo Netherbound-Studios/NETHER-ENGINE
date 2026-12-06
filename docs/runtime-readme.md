@@ -1,6 +1,6 @@
 # NETHER ENGINE: make 2D games in Luau
 
-This folder is everything you need: no compiler, no other downloads. It works on Windows
+The NETHER download (this folder) is everything you need: no compiler, no other downloads. It works on Windows
 and macOS (Apple silicon and Intel, macOS 11 or newer).
 
 | File | What it is |

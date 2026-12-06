@@ -1,0 +1,4 @@
+# The documentation site (mkdocs.yml), built by .github/workflows/docs.yml.
+# Local preview: pip install -r .github/docs/requirements.txt && mkdocs serve
+mkdocs==1.6.1
+mkdocs-material==9.8.2

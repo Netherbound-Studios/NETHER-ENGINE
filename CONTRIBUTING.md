@@ -61,6 +61,20 @@ Every `nether.*` function needs:
 return handles as numbers; check every argument before creating anything with a
 destructor (Luau errors longjmp, see `engine/lua/src/lua_internal.h`).
 
+## Documentation
+
+The site at https://netherbound-studios.github.io/NETHER-ENGINE/ is built from `docs/`
+(with `mkdocs.yml`) and deployed on every push to `main`. Preview it locally:
+
+```sh
+pip install -r .github/docs/requirements.txt
+mkdocs serve        # http://127.0.0.1:8000, reloads as you edit
+```
+
+`mkdocs build --strict` must pass (CI checks it on pull requests): no broken links.
+`docs/runtime-readme.md` is also the README inside the runtime download, shown on the site
+as *Getting started*.
+
 ## Pull requests
 
 - One topic per PR; keep unrelated cleanups separate.
