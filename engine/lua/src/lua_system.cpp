@@ -1,16 +1,16 @@
-// nova.window, nova.save, nova.fs, nova.dev, and the fixed-tick queries on nova.*
+// nether.window, nether.save, nether.fs, nether.dev, and the fixed-tick queries on nether.*
 
 #include "lua_internal.h"
 
-#include "nova/app.h"
-#include "nova/core/fs.h"
-#include "nova/core/log.h"
-#include "nova/core/save.h"
+#include "nether/app.h"
+#include "nether/core/fs.h"
+#include "nether/core/log.h"
+#include "nether/core/save.h"
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 
-namespace nova::lua {
+namespace nether::lua {
 namespace {
 
 // Bindings can longjmp: buffers with destructors live here, not on their stacks.
@@ -24,48 +24,48 @@ const void* arg_bytes(lua_State* L, int i, size_t& len) {
     return luaL_checklstring(L, i, &len);
 }
 
-// ---- nova.* ticks ----
+// ---- nether.* ticks ----
 
 int l_tick_count(lua_State* L) {
-    lua_pushnumber(L, static_cast<f64>(nova::tick_index()));
+    lua_pushnumber(L, static_cast<f64>(nether::tick_index()));
     return 1;
 }
 
 int l_tick_alpha(lua_State* L) {
-    lua_pushnumber(L, nova::tick_alpha());
+    lua_pushnumber(L, nether::tick_alpha());
     return 1;
 }
 
-// ---- nova.window ----
+// ---- nether.window ----
 
 int l_set_fullscreen(lua_State* L) {
-    nova::set_fullscreen(lua_toboolean(L, 1) != 0);
+    nether::set_fullscreen(lua_toboolean(L, 1) != 0);
     return 0;
 }
 
 int l_is_fullscreen(lua_State* L) {
-    lua_pushboolean(L, nova::is_fullscreen());
+    lua_pushboolean(L, nether::is_fullscreen());
     return 1;
 }
 
 int l_set_title(lua_State* L) {
-    nova::set_window_title(luaL_checkstring(L, 1));
+    nether::set_window_title(luaL_checkstring(L, 1));
     return 0;
 }
 
 int l_set_min_size(lua_State* L) {
-    nova::set_window_min_size(luaL_checkinteger(L, 1), luaL_checkinteger(L, 2));
+    nether::set_window_min_size(luaL_checkinteger(L, 1), luaL_checkinteger(L, 2));
     return 0;
 }
 
 int l_window_size(lua_State* L) {
-    const Vec2 s = nova::window_size();
+    const Vec2 s = nether::window_size();
     lua_pushnumber(L, s.x);
     lua_pushnumber(L, s.y);
     return 2;
 }
 
-// ---- nova.save ----
+// ---- nether.save ----
 
 // write(name, string | buffer) -> ok
 int l_save_write(lua_State* L) {
@@ -104,7 +104,7 @@ int l_save_folder(lua_State* L) {
     return 1;
 }
 
-// ---- nova.dev ----
+// ---- nether.dev ----
 
 int l_dev_enabled(lua_State* L) {
     lua_pushboolean(L, g_dev_root[0] != '\0');
@@ -141,12 +141,12 @@ int l_dev_write_file(lua_State* L) {
         ok = SDL_WriteIO(io, data, len) == len;
         ok = SDL_CloseIO(io) && ok;
     }
-    if (!ok) NOVA_ERROR("nova.dev.write_file '%s': %s", full, SDL_GetError());
+    if (!ok) NETHER_ERROR("nether.dev.write_file '%s': %s", full, SDL_GetError());
     lua_pushboolean(L, ok);
     return 1;
 }
 
-// ---- nova.fs (read-only game files: data.pak, mods, the game folder) ----
+// ---- nether.fs (read-only game files: data.pak, mods, the game folder) ----
 
 int l_fs_exists(lua_State* L) {
     lua_pushboolean(L, fs::asset_exists(luaL_checkstring(L, 1)));
@@ -209,7 +209,7 @@ void set_dev_root(const char* folder) {
 namespace detail {
 
 void open_system(lua_State* L) {
-    lua_getglobal(L, "nova");
+    lua_getglobal(L, "nether");
 
     lua_pushcfunction(L, l_tick_count, "tick_count");
     lua_setfield(L, -2, "tick_count");
@@ -261,4 +261,4 @@ void release_system() {
 }
 
 }  // namespace detail
-}  // namespace nova::lua
+}  // namespace nether::lua

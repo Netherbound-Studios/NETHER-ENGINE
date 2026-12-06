@@ -1,15 +1,15 @@
-// nova::fs tests: asset root, directory mounts, paks, mod overlay order, and
+// nether::fs tests: asset root, directory mounts, paks, mod overlay order, and
 // rejection of bad paths and corrupt paks.
 
 #include "test.h"
 
 #include "core/pak_format.h"
-#include "nova/nova.h"
+#include "nether/nether.h"
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 
-using namespace nova;
+using namespace nether;
 
 namespace {
 
@@ -74,7 +74,7 @@ void write_pak(const char* path, const PakFile* files, u32 count) {
 
 }  // namespace
 
-NOVA_TEST(asset_root_and_paths) {
+NETHER_TEST(asset_root_and_paths) {
     fs::set_asset_root(tmp("root"));
     CHECK(fs::asset_exists("a.txt"));
     CHECK(asset_is("a.txt", "root a"));
@@ -87,7 +87,7 @@ NOVA_TEST(asset_root_and_paths) {
     CHECK(!fs::read_asset("missing.txt", bytes));
 }
 
-NOVA_TEST(mounts_override_in_order) {
+NETHER_TEST(mounts_override_in_order) {
     fs::set_asset_root(tmp("root"));
     const PakFile files[] = {{"a.txt", "pak a"}, {"only_pak.txt", "pak only"}, {"sub/b.txt", "pak b"}};
     write_pak(tmp("data.pak"), files, 3);
@@ -129,7 +129,7 @@ const char* listing(const char* folder) {
     return joined;
 }
 
-NOVA_TEST(list_assets_merges_sources) {
+NETHER_TEST(list_assets_merges_sources) {
     fs::set_asset_root(tmp("root"));
     CHECK(SDL_strcmp(listing(""), "a.txt|only_root.txt|sub/") == 0);
     CHECK(SDL_strcmp(listing("sub"), "b.txt") == 0);
@@ -148,7 +148,7 @@ NOVA_TEST(list_assets_merges_sources) {
     fs::unmount_all();
 }
 
-NOVA_TEST(rejects_bad_paks) {
+NETHER_TEST(rejects_bad_paks) {
     write_text(tmp("garbage.pak"), "definitely not a pak file, just text");
     CHECK(!fs::mount_pak(tmp("garbage.pak")));
     CHECK(!fs::mount_pak(tmp("nope.pak")));
@@ -184,7 +184,7 @@ NOVA_TEST(rejects_bad_paks) {
 }
 
 int main(int, char**) {
-    SDL_snprintf(g_tmp, sizeof(g_tmp), "%s", NOVA_TEST_TMP_DIR);
+    SDL_snprintf(g_tmp, sizeof(g_tmp), "%s", NETHER_TEST_TMP_DIR);
     SDL_RemovePath(tmp("mods/z_mod/a.txt"));
     SDL_CreateDirectory(tmp("root/sub"));
     SDL_CreateDirectory(tmp("mods/z_mod"));
@@ -197,7 +197,7 @@ int main(int, char**) {
     write_pak(tmp("mods/a_mod.pak"), mod_files, 2);
     write_text(tmp("mods/readme.txt"), "not a mod: ignored");
 
-    const int result = nova_test::run_all();
+    const int result = nether_test::run_all();
     fs::unmount_all();
     fs::set_asset_root(nullptr);
     return result;

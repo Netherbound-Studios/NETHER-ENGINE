@@ -5,16 +5,16 @@
 #include "effect_internal.h"
 #include "gfx_internal.h"
 
-#include "nova/app.h"
-#include "nova/core/log.h"
-#include "nova/gfx/draw.h"
-#include "nova/gfx/shader.h"
+#include "nether/app.h"
+#include "nether/core/log.h"
+#include "nether/gfx/draw.h"
+#include "nether/gfx/shader.h"
 
-// Generated from engine/shaders/*.hlsl by nova_add_shaders().
+// Generated from engine/shaders/*.hlsl by nether_add_shaders().
 #include "sprite_frag.h"
 #include "sprite_vert.h"
 
-namespace nova::draw {
+namespace nether::draw {
 namespace {
 
 struct Vertex {
@@ -42,7 +42,7 @@ struct PipelineEntry {
     SDL_GPUGraphicsPipeline* pipeline;
 };
 
-// An effect's fragment uniforms (effect.cpp's cbuffer NovaEffect).
+// An effect's fragment uniforms (effect.cpp's cbuffer NetherEffect).
 struct EffectUniforms {
     f32 params[16];
     f32 time;
@@ -106,7 +106,7 @@ SDL_GPUGraphicsPipeline* get_pipeline(SDL_GPUTextureFormat format, Blend blend, 
         if (e.format == format && e.blend == blend && e.effect == effect) return e.pipeline;
     }
     if (g.pipeline_count >= kMaxPipelines) {
-        NOVA_ERROR("draw: too many pipelines");
+        NETHER_ERROR("draw: too many pipelines");
         return nullptr;
     }
 
@@ -174,7 +174,7 @@ SDL_GPUGraphicsPipeline* get_pipeline(SDL_GPUTextureFormat format, Blend blend, 
 
     SDL_GPUGraphicsPipeline* pipeline = SDL_CreateGPUGraphicsPipeline(gfx::device(), &info);
     if (!pipeline) {
-        NOVA_ERROR("SDL_CreateGPUGraphicsPipeline failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_CreateGPUGraphicsPipeline failed: %s", SDL_GetError());
         return nullptr;
     }
     g.pipelines[g.pipeline_count++] = {format, blend, effect, pipeline};
@@ -195,7 +195,7 @@ bool ensure_gpu_buffer(SDL_GPUBuffer*& buffer, u32& size, u32 needed, SDL_GPUBuf
     info.size                    = grown_size(size, needed);
     buffer                       = SDL_CreateGPUBuffer(gfx::device(), &info);
     size                         = buffer ? info.size : 0;
-    if (!buffer) NOVA_ERROR("SDL_CreateGPUBuffer failed: %s", SDL_GetError());
+    if (!buffer) NETHER_ERROR("SDL_CreateGPUBuffer failed: %s", SDL_GetError());
     return buffer != nullptr;
 }
 
@@ -207,7 +207,7 @@ bool ensure_transfer_buffer(u32 needed) {
     info.size                            = grown_size(g.tbuf_size, needed);
     g.tbuf                               = SDL_CreateGPUTransferBuffer(gfx::device(), &info);
     g.tbuf_size                          = g.tbuf ? info.size : 0;
-    if (!g.tbuf) NOVA_ERROR("SDL_CreateGPUTransferBuffer failed: %s", SDL_GetError());
+    if (!g.tbuf) NETHER_ERROR("SDL_CreateGPUTransferBuffer failed: %s", SDL_GetError());
     return g.tbuf != nullptr;
 }
 
@@ -224,7 +224,7 @@ bool upload_geometry() {
     // hands us fresh memory instead of overwriting data in flight.
     auto* mapped = static_cast<u8*>(SDL_MapGPUTransferBuffer(gfx::device(), g.tbuf, true));
     if (!mapped) {
-        NOVA_ERROR("SDL_MapGPUTransferBuffer failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_MapGPUTransferBuffer failed: %s", SDL_GetError());
         return false;
     }
     SDL_memcpy(mapped, g.vertices.data(), vbytes);
@@ -304,7 +304,7 @@ Mat4 camera_view(const Camera2D& c) {
 
 void begin(gfx::Frame& frame, const Pass& pass) {
     if (g.in_pass) {
-        NOVA_WARN("draw::begin called without draw::end");
+        NETHER_WARN("draw::begin called without draw::end");
         end();
     }
     g.in_pass = true;
@@ -318,7 +318,7 @@ void begin(gfx::Frame& frame, const Pass& pass) {
             g.width  = gfx::texture_width(pass.target);
             g.height = gfx::texture_height(pass.target);
         } else {
-            NOVA_WARN("draw::begin: target is not a valid render-target texture");
+            NETHER_WARN("draw::begin: target is not a valid render-target texture");
         }
     } else {
         g.target = frame.target;
@@ -341,7 +341,7 @@ void begin(gfx::Frame& frame, const Pass& pass) {
 
 void end() {
     if (!g.in_pass) {
-        NOVA_WARN("draw::end called without draw::begin");
+        NETHER_WARN("draw::end called without draw::begin");
         return;
     }
     g.in_pass = false;
@@ -366,7 +366,7 @@ void end() {
         SDL_BindGPUIndexBuffer(pass, &index_binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
         EffectUniforms uniforms = {};
-        uniforms.time           = static_cast<f32>(nova::time_seconds());
+        uniforms.time           = static_cast<f32>(nether::time_seconds());
         uniforms.resolution[0]  = static_cast<f32>(g.width);
         uniforms.resolution[1]  = static_cast<f32>(g.height);
 
@@ -609,8 +609,8 @@ void forget_effect(u32 effect_id) {
 }
 
 bool init() {
-    g.vs = gfx::create_shader(nova_shaders::sprite_vert);
-    g.fs = gfx::create_shader(nova_shaders::sprite_frag);
+    g.vs = gfx::create_shader(nether_shaders::sprite_vert);
+    g.fs = gfx::create_shader(nether_shaders::sprite_frag);
     return g.vs && g.fs;
 }
 
@@ -626,4 +626,4 @@ void shutdown() {
 }
 
 }  // namespace detail
-}  // namespace nova::draw
+}  // namespace nether::draw

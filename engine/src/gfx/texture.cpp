@@ -1,10 +1,10 @@
 #include "gfx_internal.h"
 
-#include "nova/core/fs.h"
-#include "nova/core/log.h"
+#include "nether/core/fs.h"
+#include "nether/core/log.h"
 #include "stb_image_config.h"
 
-namespace nova::gfx {
+namespace nether::gfx {
 namespace {
 
 // Handle layout: low 16 bits = slot index + 1, high 16 bits = generation.
@@ -43,7 +43,7 @@ SDL_GPUSampler* make_sampler(SDL_GPUFilter filter, SDL_GPUSamplerAddressMode add
     info.address_mode_v           = address;
     info.address_mode_w           = address;
     SDL_GPUSampler* sampler       = SDL_CreateGPUSampler(device(), &info);
-    if (!sampler) NOVA_ERROR("SDL_CreateGPUSampler failed: %s", SDL_GetError());
+    if (!sampler) NETHER_ERROR("SDL_CreateGPUSampler failed: %s", SDL_GetError());
     return sampler;
 }
 
@@ -55,7 +55,7 @@ bool upload(SDL_GPUTexture* gpu, u32 width, u32 height, const void* pixels) {
     tinfo.size                            = bytes;
     SDL_GPUTransferBuffer* transfer       = SDL_CreateGPUTransferBuffer(device(), &tinfo);
     if (!transfer) {
-        NOVA_ERROR("SDL_CreateGPUTransferBuffer failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_CreateGPUTransferBuffer failed: %s", SDL_GetError());
         return false;
     }
     void* mapped = SDL_MapGPUTransferBuffer(device(), transfer, false);
@@ -86,7 +86,7 @@ bool upload(SDL_GPUTexture* gpu, u32 width, u32 height, const void* pixels) {
 
 Texture create_texture(const TextureDesc& desc) {
     if (desc.width == 0 || desc.height == 0 || desc.width > 16384 || desc.height > 16384) {
-        NOVA_ERROR("create_texture: invalid size %ux%u", desc.width, desc.height);
+        NETHER_ERROR("create_texture: invalid size %ux%u", desc.width, desc.height);
         return {};
     }
 
@@ -103,7 +103,7 @@ Texture create_texture(const TextureDesc& desc) {
 
     SDL_GPUTexture* gpu = SDL_CreateGPUTexture(device(), &info);
     if (!gpu) {
-        NOVA_ERROR("SDL_CreateGPUTexture failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_CreateGPUTexture failed: %s", SDL_GetError());
         return {};
     }
     if (desc.pixels && !upload(gpu, desc.width, desc.height, desc.pixels)) {
@@ -117,7 +117,7 @@ Texture create_texture(const TextureDesc& desc) {
         g_free.pop();
     } else {
         if (g_slots.size() >= 0xFFFF) {
-            NOVA_ERROR("create_texture: too many textures");
+            NETHER_ERROR("create_texture: too many textures");
             SDL_ReleaseGPUTexture(device(), gpu);
             return {};
         }
@@ -143,7 +143,7 @@ bool decode_image(const void* data, usize size, Array<u8>& out_rgba, u32& width,
     unsigned char* pixels = stbi_load_from_memory(static_cast<const unsigned char*>(data), static_cast<int>(size),
                                                   &w, &h, &channels, 4);
     if (!pixels) {
-        NOVA_ERROR("image decode failed: %s", stbi_failure_reason());
+        NETHER_ERROR("image decode failed: %s", stbi_failure_reason());
         return false;
     }
     width  = static_cast<u32>(w);
@@ -163,14 +163,14 @@ void set_texture_sampling(Texture texture, Filter filter, Wrap wrap) {
 
 Texture load_texture_from_memory(const void* data, usize size, Filter filter) {
     if (!data || size == 0 || size > 0x7FFFFFFF) {
-        NOVA_ERROR("load_texture_from_memory: no data");
+        NETHER_ERROR("load_texture_from_memory: no data");
         return {};
     }
     int            w = 0, h = 0, channels = 0;
     unsigned char* pixels = stbi_load_from_memory(static_cast<const unsigned char*>(data), static_cast<int>(size),
                                                   &w, &h, &channels, 4);
     if (!pixels) {
-        NOVA_ERROR("image decode failed: %s", stbi_failure_reason());
+        NETHER_ERROR("image decode failed: %s", stbi_failure_reason());
         return {};
     }
     TextureDesc desc;
@@ -187,7 +187,7 @@ Texture load_texture(const char* asset_path, Filter filter) {
     Array<u8> bytes;
     if (!fs::read_asset(asset_path, bytes)) return {};
     const Texture tex = load_texture_from_memory(bytes.data(), bytes.size(), filter);
-    if (tex.id == 0) NOVA_ERROR("load_texture: failed to load '%s'", asset_path);
+    if (tex.id == 0) NETHER_ERROR("load_texture: failed to load '%s'", asset_path);
     return tex;
 }
 
@@ -232,7 +232,7 @@ bool download_texture(Texture texture, Array<u8>& out_pixels) {
     tinfo.size                            = bytes;
     SDL_GPUTransferBuffer* transfer       = SDL_CreateGPUTransferBuffer(device(), &tinfo);
     if (!transfer) {
-        NOVA_ERROR("SDL_CreateGPUTransferBuffer failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_CreateGPUTransferBuffer failed: %s", SDL_GetError());
         return false;
     }
 
@@ -293,7 +293,7 @@ void textures_shutdown() {
         ++leaked;
     }
     if (leaked > 1) {  // the white texture is expected
-        NOVA_WARN("%u texture(s) not destroyed before shutdown", leaked - 1);
+        NETHER_WARN("%u texture(s) not destroyed before shutdown", leaked - 1);
     }
     for (SDL_GPUSampler*& sampler : g_samplers) {
         if (sampler) SDL_ReleaseGPUSampler(device(), sampler);
@@ -320,4 +320,4 @@ bool texture_is_render_target(Texture texture) {
 }
 
 }  // namespace detail
-}  // namespace nova::gfx
+}  // namespace nether::gfx

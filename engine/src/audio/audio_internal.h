@@ -2,9 +2,9 @@
 
 // Engine-internal audio lifecycle.
 
-#include "nova/audio/audio.h"
+#include "nether/audio/audio.h"
 
-namespace nova::audio::detail {
+namespace nether::audio::detail {
 
 // open_device = false runs the mixer without a device (tests drive mix()).
 bool init(bool open_device);
@@ -15,4 +15,4 @@ void update();  // once per frame on the main thread: frees finished music track
 // Called by the audio thread; tests call it directly when no device is open.
 void mix(f32* out, u32 frames);
 
-}  // namespace nova::audio::detail
+}  // namespace nether::audio::detail

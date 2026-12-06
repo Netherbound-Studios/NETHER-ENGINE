@@ -1,15 +1,15 @@
-# NOVA host tools: programs that run on the development machine at build time
+# NETHER host tools: programs that run on the development machine at build time
 # (shader compiler, later asset packers).
 #
 # This is a separate CMake project so it always builds for the HOST, even when
 # the engine is cross-compiled for a console. The main build pulls it in with
-# ExternalProject (see cmake/NovaShaders.cmake).
+# ExternalProject (see cmake/NetherShaders.cmake).
 #
 # Tools are PC-only, so the engine's code rules (no exceptions/RTTI, SDL-only
 # platform access) do not apply here.
 
 cmake_minimum_required(VERSION 3.25)
-project(NovaTools LANGUAGES C CXX)
+project(NetherTools LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,17 +51,17 @@ FetchContent_Declare(spirv_cross
 )
 FetchContent_MakeAvailable(spirv_cross)
 
-# ---- nova_shaderc ----
-add_executable(nova_shaderc shaderc/main.cpp)
-target_include_directories(nova_shaderc PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/gfx)  # msl_from_spirv.h
-target_link_libraries(nova_shaderc PRIVATE glslang::glslang glslang::glslang-default-resource-limits spirv-cross-msl)
+# ---- nether_shaderc ----
+add_executable(nether_shaderc shaderc/main.cpp)
+target_include_directories(nether_shaderc PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/gfx)  # msl_from_spirv.h
+target_link_libraries(nether_shaderc PRIVATE glslang::glslang glslang::glslang-default-resource-limits spirv-cross-msl)
 if(MSVC)
-    target_compile_options(nova_shaderc PRIVATE /W4 /utf-8)
+    target_compile_options(nether_shaderc PRIVATE /W4 /utf-8)
 endif()
 
-install(TARGETS nova_shaderc RUNTIME DESTINATION bin)
+install(TARGETS nether_shaderc RUNTIME DESTINATION bin)
 
-# ---- Luau compiler (for nova_pak --compile-luau). Same pin as the engine's.
+# ---- Luau compiler (for nether_pak --compile-luau). Same pin as the engine's.
 set(LUAU_BUILD_CLI   OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(luau
@@ -75,21 +75,21 @@ FetchContent_MakeAvailable(luau)
 # set-but-unused locals in Luau's type checker that clang reports; not ours to fix
 target_compile_options(Luau.Analysis PRIVATE $<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-Wno-unused-but-set-variable>)
 
-# ---- nova_pak ----
-add_executable(nova_pak pak/main.cpp)
-target_include_directories(nova_pak PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/core)
-target_link_libraries(nova_pak PRIVATE Luau.Compiler)
+# ---- nether_pak ----
+add_executable(nether_pak pak/main.cpp)
+target_include_directories(nether_pak PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/core)
+target_link_libraries(nether_pak PRIVATE Luau.Compiler)
 if(MSVC)
-    target_compile_options(nova_pak PRIVATE /W4 /utf-8 /EHsc)
+    target_compile_options(nether_pak PRIVATE /W4 /utf-8 /EHsc)
 endif()
 
-install(TARGETS nova_pak RUNTIME DESTINATION bin)
+install(TARGETS nether_pak RUNTIME DESTINATION bin)
 
-# ---- nova_luau_check: type-checks Lua games against nova.d.luau (engine tests) ----
-add_executable(nova_luau_check luau_check/main.cpp luau_check/luau_check.cpp)
-target_link_libraries(nova_luau_check PRIVATE Luau.Analysis)
+# ---- nether_luau_check: type-checks Lua games against nether.d.luau (engine tests) ----
+add_executable(nether_luau_check luau_check/main.cpp luau_check/luau_check.cpp)
+target_link_libraries(nether_luau_check PRIVATE Luau.Analysis)
 if(MSVC)
-    target_compile_options(nova_luau_check PRIVATE /W4 /utf-8 /EHsc)
-    target_link_options(nova_luau_check PRIVATE /STACK:8388608)  # the type checker recurses deeply
+    target_compile_options(nether_luau_check PRIVATE /W4 /utf-8 /EHsc)
+    target_link_options(nether_luau_check PRIVATE /STACK:8388608)  # the type checker recurses deeply
 endif()
-install(TARGETS nova_luau_check RUNTIME DESTINATION bin)
+install(TARGETS nether_luau_check RUNTIME DESTINATION bin)

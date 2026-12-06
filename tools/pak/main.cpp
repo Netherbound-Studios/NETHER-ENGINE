@@ -1,6 +1,6 @@
-// nova_pak: packs a folder into a .pak archive (format: engine/src/core/pak_format.h).
+// nether_pak: packs a folder into a .pak archive (format: engine/src/core/pak_format.h).
 //
-//   nova_pak <input folder> <output.pak> [--compile-luau] [--exclude <glob suffix>]...
+//   nether_pak <input folder> <output.pak> [--compile-luau] [--exclude <glob suffix>]...
 //
 // --compile-luau  stores .luau/.lua files as Luau bytecode (same name), so a
 //                 shipped game loads faster and doesn't ship its source.
@@ -66,7 +66,7 @@ bool compile_luau(File& f, std::string& error) {
         std::free(bytecode);
         return false;
     }
-    // Same format as nova::lua::compile(): ESC "Luau" signature, then Luau bytecode.
+    // Same format as nether::lua::compile(): ESC "Luau" signature, then Luau bytecode.
     static const char kSignature[] = "\x1b" "Luau";
     f.data.assign(kSignature, kSignature + sizeof(kSignature) - 1);
     f.data.insert(f.data.end(), bytecode, bytecode + size);
@@ -75,7 +75,7 @@ bool compile_luau(File& f, std::string& error) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: nova_pak <input folder> <output.pak> [--compile-luau] [--exclude <suffix>]...\n");
+    std::fprintf(stderr, "usage: nether_pak <input folder> <output.pak> [--compile-luau] [--exclude <suffix>]...\n");
     return 2;
 }
 
@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
 
     std::error_code ec;
     if (!fs::is_directory(input, ec)) {
-        std::fprintf(stderr, "nova_pak: '%s' is not a folder\n", input.string().c_str());
+        std::fprintf(stderr, "nether_pak: '%s' is not a folder\n", input.string().c_str());
         return 1;
     }
 
@@ -114,13 +114,13 @@ int main(int argc, char** argv) {
         for (const std::string& e : excludes) skip = skip || ends_with(f.name, e);
         if (skip) continue;
         if (!read_all(it->path(), f.data)) {
-            std::fprintf(stderr, "nova_pak: cannot read '%s'\n", it->path().string().c_str());
+            std::fprintf(stderr, "nether_pak: cannot read '%s'\n", it->path().string().c_str());
             return 1;
         }
         files.push_back(std::move(f));
     }
     if (ec) {
-        std::fprintf(stderr, "nova_pak: %s\n", ec.message().c_str());
+        std::fprintf(stderr, "nether_pak: %s\n", ec.message().c_str());
         return 1;
     }
     std::sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.name < b.name; });
@@ -139,10 +139,10 @@ int main(int argc, char** argv) {
     }
 
     // Layout: header, aligned file data, entries, names.
-    auto align = [](uint64_t v) { return (v + nova::pak::kAlign - 1) / nova::pak::kAlign * nova::pak::kAlign; };
-    std::vector<nova::pak::PakEntry> entries(files.size());
+    auto align = [](uint64_t v) { return (v + nether::pak::kAlign - 1) / nether::pak::kAlign * nether::pak::kAlign; };
+    std::vector<nether::pak::PakEntry> entries(files.size());
     std::string                      names;
-    uint64_t                         cursor = align(sizeof(nova::pak::PakHeader));
+    uint64_t                         cursor = align(sizeof(nether::pak::PakHeader));
     for (size_t i = 0; i < files.size(); ++i) {
         entries[i].offset      = cursor;
         entries[i].size        = files[i].data.size();
@@ -153,20 +153,20 @@ int main(int argc, char** argv) {
         cursor = align(cursor + files[i].data.size());
     }
 
-    nova::pak::PakHeader header = {};
-    std::memcpy(header.magic, nova::pak::kMagic, 4);
-    header.version     = nova::pak::kVersion;
+    nether::pak::PakHeader header = {};
+    std::memcpy(header.magic, nether::pak::kMagic, 4);
+    header.version     = nether::pak::kVersion;
     header.entry_count = static_cast<uint32_t>(files.size());
     header.toc_offset  = cursor;
-    header.toc_size    = entries.size() * sizeof(nova::pak::PakEntry) + names.size();
+    header.toc_size    = entries.size() * sizeof(nether::pak::PakEntry) + names.size();
 
     fs::create_directories(output.parent_path(), ec);
     std::ofstream out(output, std::ios::binary | std::ios::trunc);
     if (!out) {
-        std::fprintf(stderr, "nova_pak: cannot write '%s'\n", output.string().c_str());
+        std::fprintf(stderr, "nether_pak: cannot write '%s'\n", output.string().c_str());
         return 1;
     }
-    const char zeros[nova::pak::kAlign] = {};
+    const char zeros[nether::pak::kAlign] = {};
     auto       pad_to = [&](uint64_t target) {
         const uint64_t at = static_cast<uint64_t>(out.tellp());
         out.write(zeros, static_cast<std::streamsize>(target - at));
@@ -180,10 +180,10 @@ int main(int argc, char** argv) {
     out.write(reinterpret_cast<const char*>(entries.data()), static_cast<std::streamsize>(entries.size() * sizeof(entries[0])));
     out.write(names.data(), static_cast<std::streamsize>(names.size()));
     if (!out) {
-        std::fprintf(stderr, "nova_pak: write failed for '%s'\n", output.string().c_str());
+        std::fprintf(stderr, "nether_pak: write failed for '%s'\n", output.string().c_str());
         return 1;
     }
-    std::printf("nova_pak: %zu files (%zu scripts compiled), %llu bytes -> %s\n", files.size(), compiled,
+    std::printf("nether_pak: %zu files (%zu scripts compiled), %llu bytes -> %s\n", files.size(), compiled,
                 static_cast<unsigned long long>(header.toc_offset + header.toc_size), output.string().c_str());
     return 0;
 }

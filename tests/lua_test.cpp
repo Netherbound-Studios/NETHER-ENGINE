@@ -1,18 +1,18 @@
-// nova::lua tests: VM lifecycle, callbacks, errors, sandbox, require, bytecode.
+// nether::lua tests: VM lifecycle, callbacks, errors, sandbox, require, bytecode.
 // No window or GPU needed; graphics calls outside a draw pass are no-ops.
 
 #include "test.h"
 
-#include "nova/lua/extension.h"
-#include "nova/lua/lua.h"
-#include "nova/nova.h"
+#include "nether/lua/extension.h"
+#include "nether/lua/lua.h"
+#include "nether/nether.h"
 
 #include <lua.h>
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 
-using namespace nova;
+using namespace nether;
 
 namespace {
 
@@ -29,11 +29,11 @@ bool error_contains(const char* text) { return SDL_strstr(lua::last_error(), tex
 
 }  // namespace
 
-NOVA_TEST(runs_code_and_callbacks) {
+NETHER_TEST(runs_code_and_callbacks) {
     CHECK(lua::init());
     CHECK(lua::run_string("x = 1 + 2\n"
-                          "function nova.update(dt) x += dt end\n"
-                          "function nova.init() inited = true end"));
+                          "function nether.update(dt) x += dt end\n"
+                          "function nether.init() inited = true end"));
     CHECK(global_number("x") == 3.0);
     CHECK(lua::has_callback("update"));
     CHECK(!lua::has_callback("draw"));
@@ -44,11 +44,11 @@ NOVA_TEST(runs_code_and_callbacks) {
     lua::shutdown();
 }
 
-NOVA_TEST(errors_have_tracebacks_and_recover) {
+NETHER_TEST(errors_have_tracebacks_and_recover) {
     CHECK(lua::init());
     CHECK(!lua::run_string("local function boom() error('kaboom') end\n"
-                           "function nova.update() boom() end\n"
-                           "nova.update()",
+                           "function nether.update() boom() end\n"
+                           "nether.update()",
                            "boom.luau"));
     CHECK(error_contains("kaboom"));
     CHECK(error_contains("boom.luau:1"));
@@ -63,16 +63,16 @@ NOVA_TEST(errors_have_tracebacks_and_recover) {
     CHECK(global_number("y") == 42.0);
 
     // Bad arguments to bindings are Lua errors, not crashes.
-    CHECK(!lua::run_string("nova.input.key_down('not a key')"));
+    CHECK(!lua::run_string("nether.input.key_down('not a key')"));
     CHECK(error_contains("unknown key name"));
-    CHECK(!lua::run_string("nova.input.bind('jump', 'pad:banana')"));
+    CHECK(!lua::run_string("nether.input.bind('jump', 'pad:banana')"));
     CHECK(error_contains("unknown binding"));
-    CHECK(!lua::run_string("nova.graphics.rect(1, 2, 'wide')"));
-    CHECK(!lua::run_string("nova.audio.set_bus_volume('loud', 1)"));
+    CHECK(!lua::run_string("nether.graphics.rect(1, 2, 'wide')"));
+    CHECK(!lua::run_string("nether.audio.set_bus_volume('loud', 1)"));
     lua::shutdown();
 }
 
-NOVA_TEST(sandbox_protects_builtins) {
+NETHER_TEST(sandbox_protects_builtins) {
     CHECK(lua::init());
     CHECK(!lua::run_string("string.upper = nil"));  // read-only library
     CHECK(lua::run_string("assert(string.upper('a') == 'A')"));
@@ -83,32 +83,32 @@ NOVA_TEST(sandbox_protects_builtins) {
     lua::shutdown();
 }
 
-NOVA_TEST(stale_handles_are_noops) {
+NETHER_TEST(stale_handles_are_noops) {
     CHECK(lua::init());
-    CHECK(lua::run_string("nova.graphics.destroy_texture(123456)\n"
-                          "nova.graphics.sprite(99, 0, 0)\n"
-                          "nova.audio.play(77)\n"
-                          "nova.audio.stop(5)\n"
-                          "assert(nova.graphics.load_texture('missing.png') == 0)\n"
-                          "assert(nova.audio.is_playing(1) == false)\n"
-                          "local w, h = nova.graphics.texture_size(-1)\n"
+    CHECK(lua::run_string("nether.graphics.destroy_texture(123456)\n"
+                          "nether.graphics.sprite(99, 0, 0)\n"
+                          "nether.audio.play(77)\n"
+                          "nether.audio.stop(5)\n"
+                          "assert(nether.graphics.load_texture('missing.png') == 0)\n"
+                          "assert(nether.audio.is_playing(1) == false)\n"
+                          "local w, h = nether.graphics.texture_size(-1)\n"
                           "assert(w == 0 and h == 0)"));
     lua::shutdown();
 }
 
-NOVA_TEST(actions_from_lua) {
+NETHER_TEST(actions_from_lua) {
     CHECK(lua::init());
-    CHECK(lua::run_string("a = nova.input.bind('lua_jump', 'key:space', 'pad:south', 'axis:leftx+', 'mouse:left')\n"
-                          "b = nova.input.action('lua_jump')\n"
+    CHECK(lua::run_string("a = nether.input.bind('lua_jump', 'key:space', 'pad:south', 'axis:leftx+', 'mouse:left')\n"
+                          "b = nether.input.action('lua_jump')\n"
                           "assert(a == b and a ~= 0)\n"
-                          "assert(nova.input.down('lua_jump') == false)\n"
-                          "assert(nova.input.axis('lua_left', 'lua_right') == 0)"));
+                          "assert(nether.input.down('lua_jump') == false)\n"
+                          "assert(nether.input.axis('lua_left', 'lua_right') == 0)"));
     CHECK(input::find_action("lua_jump") == static_cast<input::Action>(global_number("a")));
     lua::shutdown();
 }
 
-NOVA_TEST(require_loads_modules_once) {
-    fs::set_asset_root(NOVA_TEST_LUA_GAME_DIR);
+NETHER_TEST(require_loads_modules_once) {
+    fs::set_asset_root(NETHER_TEST_LUA_GAME_DIR);
     CHECK(lua::init());
     CHECK(lua::run_string("local o = require('orbs')\n"
                           "assert(type(o.spawn) == 'function')\n"
@@ -127,8 +127,8 @@ NOVA_TEST(require_loads_modules_once) {
     fs::set_asset_root(nullptr);
 }
 
-NOVA_TEST(bytecode_round_trip) {
-    const char* source = "function nova.init() answer = 6 * 7 end";
+NETHER_TEST(bytecode_round_trip) {
+    const char* source = "function nether.init() answer = 6 * 7 end";
     Array<u8>   bytecode;
     char        error[256] = {};
     CHECK(lua::compile(source, SDL_strlen(source), "answer.luau", bytecode, error, sizeof(error)));
@@ -149,9 +149,9 @@ NOVA_TEST(bytecode_round_trip) {
 
 // require("./x") and "../x" resolve from the calling script's folder, and share
 // the module cache with root-relative names.
-NOVA_TEST(require_relative_paths) {
+NETHER_TEST(require_relative_paths) {
     char dir[512];
-    SDL_snprintf(dir, sizeof(dir), "%srequire/", NOVA_TEST_TMP_DIR);
+    SDL_snprintf(dir, sizeof(dir), "%srequire/", NETHER_TEST_TMP_DIR);
     char sub[600];
     SDL_snprintf(sub, sizeof(sub), "%sscenes/", dir);
     SDL_CreateDirectory(sub);
@@ -189,13 +189,13 @@ NOVA_TEST(require_relative_paths) {
 }
 
 // What shipped games do: scripts in data.pak are precompiled bytecode files.
-NOVA_TEST(precompiled_files_load_like_source) {
+NETHER_TEST(precompiled_files_load_like_source) {
     char dir[512];
-    SDL_snprintf(dir, sizeof(dir), "%s", NOVA_TEST_TMP_DIR);
+    SDL_snprintf(dir, sizeof(dir), "%s", NETHER_TEST_TMP_DIR);
     SDL_CreateDirectory(dir);
 
     const char* sources[][2] = {
-        {"main.luau", "local m = require('helper')\nfunction nova.init() answer = m.value() end"},
+        {"main.luau", "local m = require('helper')\nfunction nether.init() answer = m.value() end"},
         {"helper.luau", "return { value = function() return 99 end }"},
     };
     for (const auto& s : sources) {
@@ -218,21 +218,21 @@ NOVA_TEST(precompiled_files_load_like_source) {
     fs::set_asset_root(nullptr);
 }
 
-NOVA_TEST(save_round_trip) {
-    save::set_identity("NOVA", "nova_lua_test");
+NETHER_TEST(save_round_trip) {
+    save::set_identity("NETHER", "nether_lua_test");
     CHECK(lua::init());
-    CHECK(lua::run_string("assert(nova.save.write('sub/slot.json', '{\"hp\":3}'))\n"
-                          "assert(nova.save.exists('sub/slot.json'))\n"
+    CHECK(lua::run_string("assert(nether.save.write('sub/slot.json', '{\"hp\":3}'))\n"
+                          "assert(nether.save.exists('sub/slot.json'))\n"
                           "local b = buffer.create(3) buffer.writeu8(b, 1, 0)\n"
-                          "assert(nova.save.write('raw.bin', b))\n"
-                          "assert(#nova.save.read('raw.bin') == 3)\n"
-                          "text = nova.save.read('sub/slot.json')\n"
-                          "missing = nova.save.read('nope.json') == nil\n"
-                          "assert(nova.save.remove('sub/slot.json'))\n"
-                          "assert(nova.save.remove('raw.bin'))\n"
-                          "gone = not nova.save.exists('sub/slot.json')\n"
-                          "escape = nova.save.write('../evil.txt', 'x')\n"
-                          "folder = nova.save.folder()"));
+                          "assert(nether.save.write('raw.bin', b))\n"
+                          "assert(#nether.save.read('raw.bin') == 3)\n"
+                          "text = nether.save.read('sub/slot.json')\n"
+                          "missing = nether.save.read('nope.json') == nil\n"
+                          "assert(nether.save.remove('sub/slot.json'))\n"
+                          "assert(nether.save.remove('raw.bin'))\n"
+                          "gone = not nether.save.exists('sub/slot.json')\n"
+                          "escape = nether.save.write('../evil.txt', 'x')\n"
+                          "folder = nether.save.folder()"));
     lua_State* L = lua::state();
     lua_getglobal(L, "text");
     CHECK(SDL_strcmp(lua_tostring(L, -1), "{\"hp\":3}") == 0);
@@ -243,23 +243,23 @@ NOVA_TEST(save_round_trip) {
     lua_getglobal(L, "escape");
     CHECK(!lua_toboolean(L, -1));
     lua_getglobal(L, "folder");
-    CHECK(SDL_strstr(lua_tostring(L, -1), "nova_lua_test") != nullptr);
+    CHECK(SDL_strstr(lua_tostring(L, -1), "nether_lua_test") != nullptr);
     lua_pop(L, 5);
     lua::shutdown();
 }
 
-NOVA_TEST(dev_write_only_when_enabled) {
+NETHER_TEST(dev_write_only_when_enabled) {
     CHECK(lua::init());
-    CHECK(lua::run_string("a = nova.dev.enabled() or nova.dev.write_file('x.txt', 'x')"));
+    CHECK(lua::run_string("a = nether.dev.enabled() or nether.dev.write_file('x.txt', 'x')"));
     CHECK(global_number("a") == 0.0);  // false
     lua::shutdown();
 
     char root[1024];
-    SDL_snprintf(root, sizeof(root), "%s/", NOVA_TEST_TMP_DIR);
+    SDL_snprintf(root, sizeof(root), "%s/", NETHER_TEST_TMP_DIR);
     lua::set_dev_root(root);
     CHECK(lua::init());
-    CHECK(lua::run_string("ok = nova.dev.write_file('dev_out.json', '{}')\n"
-                          "bad = nova.dev.write_file('../dev_out.json', '{}')"));
+    CHECK(lua::run_string("ok = nether.dev.write_file('dev_out.json', '{}')\n"
+                          "bad = nether.dev.write_file('../dev_out.json', '{}')"));
     lua_State* L = lua::state();
     lua_getglobal(L, "ok");
     CHECK(lua_toboolean(L, -1));
@@ -276,10 +276,10 @@ NOVA_TEST(dev_write_only_when_enabled) {
     SDL_RemovePath(path);
 }
 
-NOVA_TEST(dev_write_creates_folders_and_getenv_is_dev_only) {
-    SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NOVA_LUA_TEST_VAR", "hello", true);
+NETHER_TEST(dev_write_creates_folders_and_getenv_is_dev_only) {
+    SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NETHER_LUA_TEST_VAR", "hello", true);
     CHECK(lua::init());
-    CHECK(lua::run_string("off = nova.dev.getenv('NOVA_LUA_TEST_VAR') == nil"));
+    CHECK(lua::run_string("off = nether.dev.getenv('NETHER_LUA_TEST_VAR') == nil"));
     lua_State* L = lua::state();
     lua_getglobal(L, "off");
     CHECK(lua_toboolean(L, -1));  // shipped games never see the environment
@@ -287,12 +287,12 @@ NOVA_TEST(dev_write_creates_folders_and_getenv_is_dev_only) {
     lua::shutdown();
 
     char root[1024];
-    SDL_snprintf(root, sizeof(root), "%s/", NOVA_TEST_TMP_DIR);
+    SDL_snprintf(root, sizeof(root), "%s/", NETHER_TEST_TMP_DIR);
     lua::set_dev_root(root);
     CHECK(lua::init());
-    CHECK(lua::run_string("v = nova.dev.getenv('NOVA_LUA_TEST_VAR')\n"
-                          "missing = nova.dev.getenv('NOVA_LUA_TEST_NOT_SET') == nil\n"
-                          "ok = nova.dev.write_file('dev_dir/sub/out.bin', buffer.create(3))"));
+    CHECK(lua::run_string("v = nether.dev.getenv('NETHER_LUA_TEST_VAR')\n"
+                          "missing = nether.dev.getenv('NETHER_LUA_TEST_NOT_SET') == nil\n"
+                          "ok = nether.dev.write_file('dev_dir/sub/out.bin', buffer.create(3))"));
     L = lua::state();
     lua_getglobal(L, "v");
     CHECK(lua_isstring(L, -1) && SDL_strcmp(lua_tostring(L, -1), "hello") == 0);
@@ -315,16 +315,16 @@ NOVA_TEST(dev_write_creates_folders_and_getenv_is_dev_only) {
     SDL_RemovePath(path);
 }
 
-NOVA_TEST(fs_reads_game_files) {
-    fs::set_asset_root(NOVA_TEST_LUA_GAME_DIR);
+NETHER_TEST(fs_reads_game_files) {
+    fs::set_asset_root(NETHER_TEST_LUA_GAME_DIR);
     CHECK(lua::init());
-    CHECK(lua::run_string("has = nova.fs.exists('conf.luau')\n"
-                          "text = nova.fs.read('conf.luau')\n"
-                          "none = nova.fs.read('nope.txt') == nil and not nova.fs.exists('nope.txt')\n"
-                          "listed = table.concat(nova.fs.list('gfx'), ',') == 'ship.png'\n"
-                          "      and table.find(nova.fs.list(), 'gfx/') ~= nil\n"
-                          "      and table.find(nova.fs.list(), 'main.luau') ~= nil\n"
-                          "      and #nova.fs.list('nope') == 0"));
+    CHECK(lua::run_string("has = nether.fs.exists('conf.luau')\n"
+                          "text = nether.fs.read('conf.luau')\n"
+                          "none = nether.fs.read('nope.txt') == nil and not nether.fs.exists('nope.txt')\n"
+                          "listed = table.concat(nether.fs.list('gfx'), ',') == 'ship.png'\n"
+                          "      and table.find(nether.fs.list(), 'gfx/') ~= nil\n"
+                          "      and table.find(nether.fs.list(), 'main.luau') ~= nil\n"
+                          "      and #nether.fs.list('nope') == 0"));
     lua_State* L = lua::state();
     lua_getglobal(L, "has");
     CHECK(lua_toboolean(L, -1));
@@ -338,12 +338,12 @@ NOVA_TEST(fs_reads_game_files) {
     lua::shutdown();
 }
 
-NOVA_TEST(load_image_gives_rgba_buffer) {
-    fs::set_asset_root(NOVA_TEST_LUA_GAME_DIR);
+NETHER_TEST(load_image_gives_rgba_buffer) {
+    fs::set_asset_root(NETHER_TEST_LUA_GAME_DIR);
     CHECK(lua::init());
-    CHECK(lua::run_string("local b, w, h = nova.graphics.load_image('gfx/ship.png')\n"
+    CHECK(lua::run_string("local b, w, h = nether.graphics.load_image('gfx/ship.png')\n"
                           "ok = buffer.len(b) == w * h * 4 and w > 0\n"
-                          "none = nova.graphics.load_image('nope.png') == nil"));
+                          "none = nether.graphics.load_image('nope.png') == nil"));
     lua_State* L = lua::state();
     lua_getglobal(L, "ok");
     CHECK(lua_toboolean(L, -1));
@@ -351,10 +351,10 @@ NOVA_TEST(load_image_gives_rgba_buffer) {
     CHECK(lua_toboolean(L, -1));
     lua_pop(L, 2);
     // Argument errors are script errors, not crashes.
-    CHECK(!lua::run_string("nova.graphics.new_texture(0, 4)"));
-    CHECK(!lua::run_string("nova.graphics.new_texture(2, 2, {pixels = buffer.create(3)})"));
-    CHECK(!lua::run_string("nova.graphics.set_blend('glow')"));
-    CHECK(lua::run_string("nova.graphics.set_target(nil)"));  // outside draw: no-op
+    CHECK(!lua::run_string("nether.graphics.new_texture(0, 4)"));
+    CHECK(!lua::run_string("nether.graphics.new_texture(2, 2, {pixels = buffer.create(3)})"));
+    CHECK(!lua::run_string("nether.graphics.set_blend('glow')"));
+    CHECK(lua::run_string("nether.graphics.set_target(nil)"));  // outside draw: no-op
     lua::shutdown();
 }
 
@@ -380,7 +380,7 @@ lua::Extension make_ext(const char* name) {
 
 }  // namespace
 
-NOVA_TEST(extensions_appear_in_nova_ext) {
+NETHER_TEST(extensions_appear_in_nether_ext) {
     lua::Extension good = make_ext("good");
     good.functions      = kExtFunctions;
     good.init           = [] { return true; };
@@ -418,10 +418,10 @@ NOVA_TEST(extensions_appear_in_nova_ext) {
     // the tables exist on every VM start (startup and F5 reloads)
     for (int run = 0; run < 2; ++run) {
         CHECK(lua::init());
-        CHECK(lua::run_string("sum = nova.ext.good.add(2, 3)\n"
-                              "version = nova.ext.good.VERSION\n"
-                              "missing = nova.ext.failing == nil and nova.ext.nope == nil\n"
-                              "empty = type(nova.ext.second) == 'table'"));
+        CHECK(lua::run_string("sum = nether.ext.good.add(2, 3)\n"
+                              "version = nether.ext.good.VERSION\n"
+                              "missing = nether.ext.failing == nil and nether.ext.nope == nil\n"
+                              "empty = type(nether.ext.second) == 'table'"));
         CHECK(global_number("sum") == 5.0);
         CHECK(global_number("version") == 7.0);
         lua_State* L = lua::state();
@@ -430,7 +430,7 @@ NOVA_TEST(extensions_appear_in_nova_ext) {
         lua_getglobal(L, "empty");
         CHECK(lua_toboolean(L, -1));
         lua_pop(L, 2);
-        CHECK(!lua::run_string("nova.ext.good.add('x')"));  // bad args: a script error, not a crash
+        CHECK(!lua::run_string("nether.ext.good.add('x')"));  // bad args: a script error, not a crash
         lua::shutdown();
     }
 
@@ -442,9 +442,9 @@ NOVA_TEST(extensions_appear_in_nova_ext) {
     CHECK(g_ext_order == 1);      // reverse order: "good" (registered first) shuts down last
     CHECK(!lua::extension_active("good"));
 
-    // after shutdown the registry is empty: nova.ext is an empty table
+    // after shutdown the registry is empty: nether.ext is an empty table
     CHECK(lua::init());
-    CHECK(lua::run_string("none = next(nova.ext) == nil"));
+    CHECK(lua::run_string("none = next(nether.ext) == nil"));
     lua_State* L = lua::state();
     lua_getglobal(L, "none");
     CHECK(lua_toboolean(L, -1));
@@ -452,22 +452,22 @@ NOVA_TEST(extensions_appear_in_nova_ext) {
     lua::shutdown();
 }
 
-// Every function scripts can call has an entry in docs/lua-api.md ("nova.graphics.rect(").
-NOVA_TEST(every_api_function_is_documented) {
+// Every function scripts can call has an entry in docs/lua-api.md ("nether.graphics.rect(").
+NETHER_TEST(every_api_function_is_documented) {
     size_t doc_size = 0;
-    char*  doc      = static_cast<char*>(SDL_LoadFile(NOVA_TEST_LUA_API_DOC, &doc_size));
+    char*  doc      = static_cast<char*>(SDL_LoadFile(NETHER_TEST_LUA_API_DOC, &doc_size));
     CHECK(doc != nullptr);
     if (!doc) return;
 
     CHECK(lua::init());
     CHECK(lua::run_string(R"(
         local names = {}
-        for k, v in nova do
+        for k, v in nether do
             if type(v) == "function" then
-                table.insert(names, `nova.{k}(`)
+                table.insert(names, `nether.{k}(`)
             elseif type(v) == "table" and k ~= "ext" then
                 for f, fn in v do
-                    if type(fn) == "function" then table.insert(names, `nova.{k}.{f}(`) end
+                    if type(fn) == "function" then table.insert(names, `nether.{k}.{f}(`) end
                 end
             end
         end
@@ -496,12 +496,12 @@ NOVA_TEST(every_api_function_is_documented) {
     SDL_free(doc);
 }
 
-// engine/lua/types/nova.d.luau (editor types) matches the bindings both ways:
-// nova.<lib>.<fn> is a field of the `type Nova<Lib> = {` block, nova.<fn> of the
-// `declare nova: {` block, and nothing is declared that scripts can't call.
-NOVA_TEST(type_definitions_match_the_api) {
+// engine/lua/types/nether.d.luau (editor types) matches the bindings both ways:
+// nether.<lib>.<fn> is a field of the `type Nether<Lib> = {` block, nether.<fn> of the
+// `declare nether: {` block, and nothing is declared that scripts can't call.
+NETHER_TEST(type_definitions_match_the_api) {
     size_t defs_size = 0;
-    char*  defs      = static_cast<char*>(SDL_LoadFile(NOVA_TEST_LUA_DEFINITIONS, &defs_size));
+    char*  defs      = static_cast<char*>(SDL_LoadFile(NETHER_TEST_LUA_DEFINITIONS, &defs_size));
     CHECK(defs != nullptr);
     if (!defs) return;
 
@@ -540,20 +540,20 @@ NOVA_TEST(type_definitions_match_the_api) {
             end
         end
         local core = {}
-        for k, v in nova do
+        for k, v in nether do
             if type(v) == "function" then
                 core[k] = v
             elseif type(v) == "table" and k ~= "ext" then
-                local typename = "Nova" .. k:sub(1, 1):upper() .. k:sub(2)
-                compare(`nova.{k}`, v, block(`type {typename} = \{`))
-                local decl = block("declare nova: {") or ""
+                local typename = "Nether" .. k:sub(1, 1):upper() .. k:sub(2)
+                compare(`nether.{k}`, v, block(`type {typename} = \{`))
+                local decl = block("declare nether: {") or ""
                 if not decl:find(`\n    {k}: {typename},`, 1, true) then
-                    table.insert(problems, `declare nova lacks {k}: {typename}`)
+                    table.insert(problems, `declare nether lacks {k}: {typename}`)
                 end
             end
         end
-        compare("nova", core, block("declare nova: {"))
-        for _, p in problems do print("  nova.d.luau: " .. p) end
+        compare("nether", core, block("declare nether: {"))
+        for _, p in problems do print("  nether.d.luau: " .. p) end
         problem_count = #problems
     )LUA";
     CHECK(lua::run_string(script));
@@ -561,7 +561,7 @@ NOVA_TEST(type_definitions_match_the_api) {
     lua::shutdown();
 }
 
-NOVA_TEST(no_leaks_after_shutdown) {
+NETHER_TEST(no_leaks_after_shutdown) {
     const i64 before = mem::live_allocations();
     CHECK(lua::init());
     CHECK(lua::run_string("local t = {} for i = 1, 10000 do t[i] = {i, tostring(i)} end"));
@@ -570,4 +570,4 @@ NOVA_TEST(no_leaks_after_shutdown) {
     CHECK(mem::live_allocations() == before);
 }
 
-int main(int, char**) { return nova_test::run_all(); }
+int main(int, char**) { return nether_test::run_all(); }

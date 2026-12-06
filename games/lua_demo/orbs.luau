@@ -26,7 +26,7 @@ function orbs.update(list, dt)
 end
 
 function orbs.draw(list)
-    local g = nova.graphics
+    local g = nether.graphics
     for _, o in list do
         local pulse = 1 + math.sin(o.phase) * 0.15
         if o.kind == "orb" then

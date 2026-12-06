@@ -6,8 +6,8 @@
 
 #include <SDL3/SDL_events.h>
 
-using namespace nova;
-using namespace nova::input;
+using namespace nether;
+using namespace nether::input;
 
 namespace {
 
@@ -59,7 +59,7 @@ void reset() { detail::shutdown(); }
 
 }  // namespace
 
-NOVA_TEST(key_press_hold_release) {
+NETHER_TEST(key_press_hold_release) {
     reset();
     key_event(Key::Space, true);
     frame([] {
@@ -79,7 +79,7 @@ NOVA_TEST(key_press_hold_release) {
     frame([] { CHECK(!key_released(Key::Space)); });
 }
 
-NOVA_TEST(key_repeat_is_ignored) {
+NETHER_TEST(key_repeat_is_ignored) {
     reset();
     key_event(Key::A, true);
     frame([] { CHECK(key_pressed(Key::A)); });
@@ -90,7 +90,7 @@ NOVA_TEST(key_repeat_is_ignored) {
     });
 }
 
-NOVA_TEST(sub_frame_tap_is_not_lost) {
+NETHER_TEST(sub_frame_tap_is_not_lost) {
     reset();
     key_event(Key::J, true);
     key_event(Key::J, false);  // down and up before the next frame
@@ -101,7 +101,7 @@ NOVA_TEST(sub_frame_tap_is_not_lost) {
     });
 }
 
-NOVA_TEST(mouse_buttons_motion_wheel) {
+NETHER_TEST(mouse_buttons_motion_wheel) {
     reset();
     mouse_button_event(MouseButton::Right, true);
     mouse_motion_event(100.0f, 50.0f, 3.0f, -2.0f);
@@ -122,7 +122,7 @@ NOVA_TEST(mouse_buttons_motion_wheel) {
     });
 }
 
-NOVA_TEST(action_create_find_and_limits) {
+NETHER_TEST(action_create_find_and_limits) {
     reset();
     const Action jump = action("jump");
     CHECK(jump != kInvalidAction);
@@ -137,7 +137,7 @@ NOVA_TEST(action_create_find_and_limits) {
     CHECK(!action_down(jump, 99));  // out-of-range player
 }
 
-NOVA_TEST(action_from_multiple_keys) {
+NETHER_TEST(action_from_multiple_keys) {
     reset();
     const Action jump = action("jump");
     bind(jump, Key::Space);
@@ -163,7 +163,7 @@ NOVA_TEST(action_from_multiple_keys) {
     });
 }
 
-NOVA_TEST(action_sub_frame_tap) {
+NETHER_TEST(action_sub_frame_tap) {
     reset();
     const Action fire = action("fire");
     bind(fire, MouseButton::Left);
@@ -177,7 +177,7 @@ NOVA_TEST(action_sub_frame_tap) {
     frame([&] { CHECK(!action_pressed(fire) && !action_released(fire)); });
 }
 
-NOVA_TEST(keyboard_counts_for_player_zero_only) {
+NETHER_TEST(keyboard_counts_for_player_zero_only) {
     reset();
     const Action jump = action("jump");
     bind(jump, Key::Space);
@@ -189,7 +189,7 @@ NOVA_TEST(keyboard_counts_for_player_zero_only) {
     });
 }
 
-NOVA_TEST(action_axis_and_clear_bindings) {
+NETHER_TEST(action_axis_and_clear_bindings) {
     reset();
     const Action left  = action("left");
     const Action right = action("right");
@@ -207,7 +207,7 @@ NOVA_TEST(action_axis_and_clear_bindings) {
     frame([&] { CHECK(action_axis(left, right) == 0.0f); });
 }
 
-NOVA_TEST(action_binding_limit) {
+NETHER_TEST(action_binding_limit) {
     reset();
     const Action a = action("many");
     const Key keys[] = {Key::A, Key::B, Key::C, Key::D, Key::E, Key::F, Key::G, Key::H, Key::I};
@@ -216,7 +216,7 @@ NOVA_TEST(action_binding_limit) {
     CHECK(ok == kMaxBindings);
 }
 
-NOVA_TEST(no_gamepads_is_safe) {
+NETHER_TEST(no_gamepads_is_safe) {
     reset();
     CHECK(gamepad_count() == 0);
     CHECK(!gamepad_connected(0));
@@ -233,7 +233,7 @@ NOVA_TEST(no_gamepads_is_safe) {
 // With a fixed timestep, presses are latched until a tick consumes them: a frame
 // that runs no tick (high refresh rate) must not lose a press, and a frame that
 // runs two ticks must not report it twice.
-NOVA_TEST(tick_latched_presses) {
+NETHER_TEST(tick_latched_presses) {
     reset();
     const Action fire = action("fire");
     bind(fire, Key::Space);
@@ -262,7 +262,7 @@ NOVA_TEST(tick_latched_presses) {
     });
 }
 
-NOVA_TEST(key_repeat) {
+NETHER_TEST(key_repeat) {
     reset();
     key_event(Key::Down, true);
     frame([] {
@@ -284,7 +284,7 @@ void text_event(const char* text) {
     detail::handle_event(e);
 }
 
-NOVA_TEST(text_input_per_frame_and_tick) {
+NETHER_TEST(text_input_per_frame_and_tick) {
     reset();
     text_event("ignored");  // text input is off
     frame([] { CHECK(SDL_strcmp(text_typed(), "") == 0); });
@@ -319,7 +319,7 @@ NOVA_TEST(text_input_per_frame_and_tick) {
     frame([] { CHECK(SDL_strcmp(text_typed(), "") == 0); });
 }
 
-NOVA_TEST(last_device_follows_keyboard) {
+NETHER_TEST(last_device_follows_keyboard) {
     reset();
     CHECK(last_device() == Device::KeyboardMouse);
     CHECK(last_gamepad() == -1);
@@ -329,7 +329,7 @@ NOVA_TEST(last_device_follows_keyboard) {
 }
 
 int main() {
-    const int result = nova_test::run_all();
+    const int result = nether_test::run_all();
     detail::shutdown();
     return result;
 }

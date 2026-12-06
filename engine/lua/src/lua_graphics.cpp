@@ -1,15 +1,15 @@
-// nova.graphics: textures, fonts, 2D drawing, camera.
+// nether.graphics: textures, fonts, 2D drawing, camera.
 //
-// Draw functions only do something inside nova.draw(); elsewhere they're no-ops.
+// Draw functions only do something inside nether.draw(); elsewhere they're no-ops.
 
 #include "lua_internal.h"
 
-#include "nova/gfx/draw.h"
-#include "nova/gfx/font.h"
-#include "nova/gfx/texture.h"
-#include "nova/core/fs.h"
+#include "nether/gfx/draw.h"
+#include "nether/gfx/font.h"
+#include "nether/gfx/texture.h"
+#include "nether/core/fs.h"
 
-namespace nova::lua {
+namespace nether::lua {
 namespace {
 
 // Everything scripts loaded, freed at lua::shutdown.
@@ -206,7 +206,7 @@ int l_read_texture(lua_State* L) {
 
 // set_target(texture | nil, clear_color?): draw into a render-target texture
 // (made with new_texture(w, h, {target = true})), or back to the window with nil.
-// Only inside nova.draw. With a clear color the target is cleared first.
+// Only inside nether.draw. With a clear color the target is cleared first.
 int l_set_target(lua_State* L) {
     const gfx::Texture target = lua_isnoneornil(L, 1) ? gfx::Texture{} : gfx::Texture{detail::arg_handle(L, 1)};
     draw::Pass         pass;
@@ -517,7 +517,7 @@ void open_graphics(lua_State* L) {
         {"shaders_supported", l_shaders_supported},
         {nullptr, nullptr},
     };
-    lua_getglobal(L, "nova");
+    lua_getglobal(L, "nether");
     push_library(L, kFunctions);
     lua_setfield(L, -2, "graphics");
     lua_pop(L, 1);
@@ -538,4 +538,4 @@ void release_graphics() {
 }
 
 }  // namespace detail
-}  // namespace nova::lua
+}  // namespace nether::lua

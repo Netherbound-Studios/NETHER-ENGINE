@@ -1,16 +1,16 @@
 // Shader effects for SPIR-V backends (Vulkan): HLSL -> SPIR-V with glslang,
 // set up like the build-time compiler (tools/shaderc). glslang is built without
-// exceptions or RTTI; it allocates with the C++ heap, outside nova::mem.
+// exceptions or RTTI; it allocates with the C++ heap, outside nether::mem.
 
 #include "effect_internal.h"
 
-#if NOVA_SHADER_EFFECTS
+#if NETHER_SHADER_EFFECTS
 
 #include <SPIRV/GlslangToSpv.h>
 #include <glslang/Public/ResourceLimits.h>
 #include <glslang/Public/ShaderLang.h>
 
-namespace nova::gfx::detail {
+namespace nether::gfx::detail {
 namespace {
 bool g_initialized = false;
 }
@@ -29,7 +29,7 @@ bool compile_spirv(const char* source, usize size, const char* name, Array<u8>& 
     const char*      text   = source;
     const int        length = static_cast<int>(size);
     shader.setStringsWithLengthsAndNames(&text, &length, &name, 1);
-    shader.setPreamble("#define NOVA_SPIRV 1\n");
+    shader.setPreamble("#define NETHER_SPIRV 1\n");
     shader.setEntryPoint("main");
     shader.setSourceEntryPoint("main");
     shader.setEnvInput(glslang::EShSourceHlsl, stage, glslang::EShClientVulkan, 100);
@@ -60,21 +60,21 @@ void spirv_compiler_shutdown() {
     g_initialized = false;
 }
 
-}  // namespace nova::gfx::detail
+}  // namespace nether::gfx::detail
 
 #else  // built without glslang
 
-namespace nova::gfx::detail {
+namespace nether::gfx::detail {
 
 bool spirv_compiler_available() { return false; }
 
 bool compile_spirv(const char*, usize, const char*, Array<u8>&, char* error, usize error_size) {
-    if (error && error_size) SDL_strlcpy(error, "built without NOVA_SHADER_EFFECTS", error_size);
+    if (error && error_size) SDL_strlcpy(error, "built without NETHER_SHADER_EFFECTS", error_size);
     return false;
 }
 
 void spirv_compiler_shutdown() {}
 
-}  // namespace nova::gfx::detail
+}  // namespace nether::gfx::detail
 
 #endif

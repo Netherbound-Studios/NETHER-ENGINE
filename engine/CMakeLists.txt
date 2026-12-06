@@ -1,4 +1,4 @@
-add_library(nova_engine STATIC
+add_library(nether_engine STATIC
     src/app.cpp
     src/audio/audio.cpp
     src/audio/stb_vorbis_impl.c
@@ -17,35 +17,35 @@ add_library(nova_engine STATIC
     src/gfx/texture.cpp
     src/input/input.cpp
 )
-add_library(nova::engine ALIAS nova_engine)
+add_library(nether::engine ALIAS nether_engine)
 
-target_include_directories(nova_engine
+target_include_directories(nether_engine
     PUBLIC  include
     PRIVATE src
 )
 
 # SDL is public: engine headers include SDL headers, and games may use SDL_GPU
 # directly for things the engine doesn't wrap yet.
-target_link_libraries(nova_engine
+target_link_libraries(nether_engine
     PUBLIC  SDL3::SDL3-static
-    PRIVATE nova::options nova::stb
+    PRIVATE nether::options nether::stb
 )
 
-target_compile_definitions(nova_engine PRIVATE
-    NOVA_SHADERS_DXIL=${NOVA_SHADERS_DXIL}
-    NOVA_SHADERS_MSL=$<BOOL:${NOVA_SHADERS_MSL}>
-    NOVA_SHADER_EFFECTS=$<BOOL:${NOVA_SHADER_EFFECTS}>)
-if(NOVA_SHADER_EFFECTS)
-    target_link_libraries(nova_engine PRIVATE glslang::glslang glslang::glslang-default-resource-limits)
-    if(NOVA_SHADERS_MSL)
-        target_link_libraries(nova_engine PRIVATE spirv-cross-msl)
+target_compile_definitions(nether_engine PRIVATE
+    NETHER_SHADERS_DXIL=${NETHER_SHADERS_DXIL}
+    NETHER_SHADERS_MSL=$<BOOL:${NETHER_SHADERS_MSL}>
+    NETHER_SHADER_EFFECTS=$<BOOL:${NETHER_SHADER_EFFECTS}>)
+if(NETHER_SHADER_EFFECTS)
+    target_link_libraries(nether_engine PRIVATE glslang::glslang glslang::glslang-default-resource-limits)
+    if(NETHER_SHADERS_MSL)
+        target_link_libraries(nether_engine PRIVATE spirv-cross-msl)
     endif()
 endif()
 
-nova_add_shaders(nova_engine
+nether_add_shaders(nether_engine
     SOURCES
         shaders/sprite.vert.hlsl
         shaders/sprite.frag.hlsl
 )
 
-nova_embed_file(nova_engine FILE ${NOVA_DEFAULT_FONT} SYMBOL nova_default_font)
+nether_embed_file(nether_engine FILE ${NETHER_DEFAULT_FONT} SYMBOL nether_default_font)

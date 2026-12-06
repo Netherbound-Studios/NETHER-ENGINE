@@ -1,14 +1,14 @@
 #include "lua_internal.h"
 
-#include "nova/core/fs.h"
-#include "nova/core/log.h"
-#include "nova/core/memory.h"
+#include "nether/core/fs.h"
+#include "nether/core/log.h"
+#include "nether/core/memory.h"
 
 #include <luacode.h>
 
 #include <stdlib.h>  // free() for luau_compile's buffer
 
-namespace nova::lua {
+namespace nether::lua {
 namespace {
 
 lua_State* g_main       = nullptr;  // the VM
@@ -18,7 +18,7 @@ char       g_error[8192] = {};
 
 void set_error(const char* message) {
     SDL_strlcpy(g_error, message ? message : "(unknown error)", sizeof(g_error));
-    NOVA_ERROR("lua: %s", g_error);
+    NETHER_ERROR("lua: %s", g_error);
 }
 
 // pcall message handler: appends a stack traceback to the error.
@@ -52,7 +52,7 @@ bool protected_call(lua_State* L, int nargs, int nresults) {
     return true;
 }
 
-// Script memory goes through nova::mem like the rest of the engine.
+// Script memory goes through nether::mem like the rest of the engine.
 void* allocate(void*, void* ptr, size_t old_size, size_t new_size) {
     if (new_size == 0) {
         mem::free(ptr);
@@ -75,10 +75,10 @@ bool is_bytecode(const u8* data, usize size) {
     return size >= kSignatureSize && SDL_memcmp(data, kBytecodeSignature, kSignatureSize) == 0;
 }
 
-// Pushes nova.<name> if it's a function; returns false (pushing nothing) otherwise.
+// Pushes nether.<name> if it's a function; returns false (pushing nothing) otherwise.
 bool push_callback(const char* name) {
     if (!g_game) return false;
-    lua_getglobal(g_game, "nova");
+    lua_getglobal(g_game, "nether");
     if (!lua_istable(g_game, -1)) {
         lua_pop(g_game, 1);
         return false;
@@ -133,12 +133,12 @@ bool init() {
     if (g_main) return true;
     g_main = lua_newstate(allocate, nullptr);
     if (!g_main) {
-        NOVA_ERROR("lua: cannot create VM");
+        NETHER_ERROR("lua: cannot create VM");
         return false;
     }
     luaL_openlibs(g_main);
     lua_newtable(g_main);
-    lua_setfield(g_main, LUA_REGISTRYINDEX, "nova_modules");  // require() cache
+    lua_setfield(g_main, LUA_REGISTRYINDEX, "nether_modules");  // require() cache
     luaL_sandbox(g_main);  // built-in libraries and the base globals become read-only
 
     g_game       = lua_newthread(g_main);
@@ -146,7 +146,7 @@ bool init() {
     lua_pop(g_main, 1);
     luaL_sandboxthread(g_game);  // the game gets its own writable globals table
 
-    detail::open_core(g_game);  // creates the nova table; the others add to it
+    detail::open_core(g_game);  // creates the nether table; the others add to it
     detail::open_graphics(g_game);
     detail::open_input(g_game);
     detail::open_audio(g_game);
@@ -256,9 +256,9 @@ bool compile(const char* source, usize size, const char* chunk_name, Array<u8>& 
     return true;
 }
 
-}  // namespace nova::lua
+}  // namespace nether::lua
 
-namespace nova::lua {
+namespace nether::lua {
 
 namespace {
 // conf.luau's table is on top of the stack.
@@ -314,4 +314,4 @@ bool load_config(const char* asset_path, GameConfig& out) {
     return ok;
 }
 
-}  // namespace nova::lua
+}  // namespace nether::lua

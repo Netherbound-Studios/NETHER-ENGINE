@@ -1,6 +1,6 @@
 // Listed for a platform that doesn't exist: never compiled, and the game must
-// build and run without it (nova.ext.nowhere == nil).
+// build and run without it (nether.ext.nowhere == nil).
 
-#include "nova/lua/extension.h"
+#include "nether/lua/extension.h"
 
-NOVA_EXTENSION(nowhere) { return {}; }
+NETHER_EXTENSION(nowhere) { return {}; }

@@ -1,20 +1,20 @@
-// nova.input: keys, mouse, gamepads and actions, all by name.
+// nether.input: keys, mouse, gamepads and actions, all by name.
 //
-//   nova.input.key_pressed("space")
-//   nova.input.bind("jump", "key:space", "pad:south")
-//   nova.input.bind("left", "key:a", "key:left", "axis:leftx-")
-//   if nova.input.pressed("jump") then ... end
-//   local x = nova.input.axis("left", "right")
+//   nether.input.key_pressed("space")
+//   nether.input.bind("jump", "key:space", "pad:south")
+//   nether.input.bind("left", "key:a", "key:left", "axis:leftx-")
+//   if nether.input.pressed("jump") then ... end
+//   local x = nether.input.axis("left", "right")
 //
 // Players are 1..4 (gamepad slots); omit the player for "any".
 
 #include "lua_internal.h"
 
-#include "nova/input/input.h"
+#include "nether/input/input.h"
 
 #include <SDL3/SDL_keyboard.h>
 
-namespace nova::lua {
+namespace nether::lua {
 namespace {
 
 struct Name {
@@ -381,11 +381,11 @@ void open_input(lua_State* L) {
         {"axis", l_axis},
         {nullptr, nullptr},
     };
-    lua_getglobal(L, "nova");
+    lua_getglobal(L, "nether");
     push_library(L, kFunctions);
     lua_setfield(L, -2, "input");
     lua_pop(L, 1);
 }
 
 }  // namespace detail
-}  // namespace nova::lua
+}  // namespace nether::lua

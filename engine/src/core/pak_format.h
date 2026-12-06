@@ -15,9 +15,9 @@
 
 #include <stdint.h>
 
-namespace nova::pak {
+namespace nether::pak {
 
-inline constexpr char     kMagic[4] = {'N', 'V', 'P', 'K'};
+inline constexpr char     kMagic[4] = {'N', 'T', 'P', 'K'};
 inline constexpr uint32_t kVersion  = 1;
 inline constexpr uint32_t kAlign    = 16;
 
@@ -39,4 +39,4 @@ struct PakEntry {
 };
 static_assert(sizeof(PakEntry) == 24, "PakEntry layout");
 
-}  // namespace nova::pak
+}  // namespace nether::pak

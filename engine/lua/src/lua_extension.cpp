@@ -1,13 +1,13 @@
-// Extensions: native code compiled into a game, exposed to scripts as nova.ext.<name>.
+// Extensions: native code compiled into a game, exposed to scripts as nether.ext.<name>.
 
 #include "lua_internal.h"
 
-#include "nova/core/log.h"
-#include "nova/lua/extension.h"
+#include "nether/core/log.h"
+#include "nether/lua/extension.h"
 
 #include <SDL3/SDL_stdinc.h>
 
-namespace nova::lua {
+namespace nether::lua {
 namespace {
 
 enum class State : u8 { Registered, Active, Failed };
@@ -36,17 +36,17 @@ bool valid_name(const char* name) {
 
 void register_extension(const Extension& ext) {
     if (!valid_name(ext.name)) {
-        NOVA_ERROR("extension: invalid name '%s'", ext.name ? ext.name : "(null)");
+        NETHER_ERROR("extension: invalid name '%s'", ext.name ? ext.name : "(null)");
         return;
     }
     for (u32 i = 0; i < g_count; ++i) {
         if (SDL_strcmp(g_entries[i].ext.name, ext.name) == 0) {
-            NOVA_ERROR("extension '%s' registered twice", ext.name);
+            NETHER_ERROR("extension '%s' registered twice", ext.name);
             return;
         }
     }
     if (g_count == kMaxExtensions) {
-        NOVA_ERROR("extension '%s': too many extensions (max %u)", ext.name, kMaxExtensions);
+        NETHER_ERROR("extension '%s': too many extensions (max %u)", ext.name, kMaxExtensions);
         return;
     }
     g_entries[g_count++] = {ext, State::Registered};
@@ -58,11 +58,11 @@ void extensions_init() {
         if (e.state != State::Registered) continue;
         if (e.ext.init && !e.ext.init()) {
             e.state = State::Failed;
-            NOVA_WARN("extension '%s' failed to start: nova.ext.%s is unavailable", e.ext.name, e.ext.name);
+            NETHER_WARN("extension '%s' failed to start: nether.ext.%s is unavailable", e.ext.name, e.ext.name);
             continue;
         }
         e.state = State::Active;
-        NOVA_INFO("extension '%s' active", e.ext.name);
+        NETHER_INFO("extension '%s' active", e.ext.name);
     }
 }
 
@@ -90,10 +90,10 @@ bool extension_active(const char* name) {
 
 namespace detail {
 
-// nova.ext: one table per active extension. Always present (possibly empty), so
-// scripts can test `nova.ext.name` without checking nova.ext first.
+// nether.ext: one table per active extension. Always present (possibly empty), so
+// scripts can test `nether.ext.name` without checking nether.ext first.
 void open_extensions(lua_State* L) {
-    lua_getglobal(L, "nova");
+    lua_getglobal(L, "nether");
     lua_newtable(L);
     for (u32 i = 0; i < g_count; ++i) {
         const Entry& e = g_entries[i];
@@ -117,4 +117,4 @@ void open_extensions(lua_State* L) {
 }
 
 }  // namespace detail
-}  // namespace nova::lua
+}  // namespace nether::lua

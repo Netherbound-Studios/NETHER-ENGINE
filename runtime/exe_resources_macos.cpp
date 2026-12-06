@@ -1,9 +1,9 @@
-// exe_resources.h on macOS: `nova package` makes <name>.app.
+// exe_resources.h on macOS: `nether package` makes <name>.app.
 //
 //   <name>.app/Contents/Info.plist          name, version, bundle id, icon
-//   <name>.app/Contents/MacOS/<name>        the copied nova_player
+//   <name>.app/Contents/MacOS/<name>        the copied nether_player
 //   <name>.app/Contents/Resources/data.pak  (SDL_GetBasePath() inside a bundle)
-//   <name>.app/Contents/Resources/icon.icns conf.luau's icon PNG, else the NOVA icon
+//   <name>.app/Contents/Resources/icon.icns conf.luau's icon PNG, else the NETHER icon
 //
 // then an ad-hoc code signature (codesign -s -) so the bundle is sealed. Shipping
 // to players without Gatekeeper warnings also needs a Developer ID signature and
@@ -12,19 +12,19 @@
 
 #include "exe_resources.h"
 
-#include "nova/core/array.h"
-#include "nova_default_icon.h"  // engine/resources/nova.ico, embedded
+#include "nether/core/array.h"
+#include "nether_default_icon.h"  // engine/resources/nether.ico, embedded
 
 #include <SDL3/SDL.h>
 #include <errno.h>
 #include <string.h>
 #include <sys/stat.h>
 
-#ifndef NOVA_MACOS_MIN_VERSION
-#define NOVA_MACOS_MIN_VERSION "11.0"
+#ifndef NETHER_MACOS_MIN_VERSION
+#define NETHER_MACOS_MIN_VERSION "11.0"
 #endif
 
-using namespace nova;
+using namespace nether;
 
 namespace {
 
@@ -142,11 +142,11 @@ bool set_exe_resources(const char* exe_path, const ExeInfo& info, char* error, u
         return false;
     }
 
-    // icon: conf.luau's PNG as is, else the NOVA icon's PNG
+    // icon: conf.luau's PNG as is, else the NETHER icon's PNG
     const u8* png      = info.icon_png;
     usize     png_size = info.icon_png_size;
     u32       dim      = info.icon_width > info.icon_height ? info.icon_width : info.icon_height;
-    if (!png && !png_from_ico(nova_default_icon, nova_default_icon_size, png, png_size, dim)) png = nullptr;
+    if (!png && !png_from_ico(nether_default_icon, nether_default_icon_size, png, png_size, dim)) png = nullptr;
     if (png) {
         Array<u8> icns;
         make_icns(png, png_size, dim, icns);
@@ -160,7 +160,7 @@ bool set_exe_resources(const char* exe_path, const ExeInfo& info, char* error, u
               "<plist version=\"1.0\">\n<dict>\n");
     plist.entry("CFBundleDevelopmentRegion", "en");
     plist.entry("CFBundleExecutable", info.file_name);
-    plist.entry("CFBundleIdentifier", info.bundle_id[0] ? info.bundle_id : "com.nova.game");
+    plist.entry("CFBundleIdentifier", info.bundle_id[0] ? info.bundle_id : "com.nether.game");
     plist.entry("CFBundleInfoDictionaryVersion", "6.0");
     plist.entry("CFBundleName", info.product[0] ? info.product : info.file_name);
     plist.entry("CFBundleDisplayName", info.product[0] ? info.product : info.file_name);
@@ -170,7 +170,7 @@ bool set_exe_resources(const char* exe_path, const ExeInfo& info, char* error, u
     if (png) plist.entry("CFBundleIconFile", "icon");
     if (info.copyright[0]) plist.entry("NSHumanReadableCopyright", info.copyright);
     plist.entry("LSApplicationCategoryType", "public.app-category.games");
-    plist.entry("LSMinimumSystemVersion", NOVA_MACOS_MIN_VERSION);
+    plist.entry("LSMinimumSystemVersion", NETHER_MACOS_MIN_VERSION);
     plist.add("    <key>NSHighResolutionCapable</key>\n    <true/>\n</dict>\n</plist>\n");
     SDL_snprintf(path, sizeof(path), "%sInfo.plist", contents);
     if (!save(path, plist.b.data(), plist.b.size(), error, error_size)) return false;

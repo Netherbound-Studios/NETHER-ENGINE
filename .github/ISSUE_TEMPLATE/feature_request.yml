@@ -1,5 +1,5 @@
 name: Feature request
-description: Something NOVA should do that it doesn't
+description: Something NETHER should do that it doesn't
 labels: [enhancement]
 body:
   - type: textarea

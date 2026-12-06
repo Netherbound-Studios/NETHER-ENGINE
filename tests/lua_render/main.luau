@@ -2,11 +2,11 @@
 -- (blend modes, pixel-buffer textures, repeat wrap, blit, circle outlines, shaders), then
 -- reads it back on the next frame and checks pixels. Any failed assert exits the runtime with 1.
 
-local g = nova.graphics
+local g = nether.graphics
 local target, tile, shapes, shaded, swap, green
 local ticks, checked = 0, false
 
-function nova.init()
+function nether.init()
     target = g.new_texture(16, 16, { target = true })
     shapes = g.new_texture(32, 32, { target = true })
     local px = buffer.create(2 * 1 * 4) -- 2x1: red, green
@@ -25,7 +25,7 @@ function nova.init()
     assert(not ok and err:find("missing.hlsl", 1, true), `missing shader: {err}`)
 end
 
-function nova.tick()
+function nether.tick()
     ticks += 1
 end
 
@@ -34,8 +34,8 @@ local function pixel(b, w, x, y)
     return buffer.readu8(b, o), buffer.readu8(b, o + 1), buffer.readu8(b, o + 2), buffer.readu8(b, o + 3)
 end
 
-function nova.update()
-    if nova.frame() == 2 then
+function nether.update()
+    if nether.frame() == 2 then
         local b, w = g.read_texture(target)
         assert(b, "read_texture failed")
         local r, gg, bb = pixel(b, w, 1, 1) -- additive: 64 + 128 red
@@ -73,16 +73,16 @@ function nova.update()
         r, gg, bb = pixel(sh, shw, 17, 1)
         assert(r == 255 and gg == 0 and bb == 0, `reset by set_target {r},{gg},{bb}`)
         checked = true
-    elseif nova.frame() == 58 then
+    elseif nether.frame() == 58 then
         assert(checked, "pixels were never checked")
         -- 60 ticks per second of real time: some must have run by now
-        assert(nova.tick_count() > 0 or nova.time() < 1 / 60, "nova.tick never ran")
-        assert(math.abs(nova.tick_count() - ticks) == 0, "tick_count matches calls")
+        assert(nether.tick_count() > 0 or nether.time() < 1 / 60, "nether.tick never ran")
+        assert(math.abs(nether.tick_count() - ticks) == 0, "tick_count matches calls")
     end
 end
 
-function nova.draw()
-    if nova.frame() == 1 then
+function nether.draw()
+    if nether.frame() == 1 then
         g.set_target(target, g.rgba(64, 0, 0, 255))
         g.set_blend("additive")
         g.rect(0, 0, 16, 8, g.rgba(255, 0, 0, 128))

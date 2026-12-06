@@ -1,8 +1,8 @@
--- Uses the API the way games do: nova_luau_check must find no errors here
--- against nova.d.luau (strict mode, so the definitions are really exercised).
+-- Uses the API the way games do: nether_luau_check must find no errors here
+-- against nether.d.luau (strict mode, so the definitions are really exercised).
 --!strict
 
-local g, input, audio = nova.graphics, nova.input, nova.audio
+local g, input, audio = nether.graphics, nether.input, nether.audio
 local util = require("./util")
 
 local ship: number = 0
@@ -10,7 +10,7 @@ local canvas = 0
 local name = ""
 local voice = 0
 
-function nova.init()
+function nether.init()
     ship = g.load_texture("gfx/ship.png", "nearest")
     canvas = g.new_texture(320, 180, { target = true, filter = "nearest", wrap = "clamp" })
     local w, h = g.texture_size(ship)
@@ -22,18 +22,18 @@ function nova.init()
     voice = audio.play(snd, { volume = 0.5, loop = true, bus = "ambient" })
     audio.play_music("music/theme.ogg", { fade_in = 2 })
     audio.set_bus_volume("music", 0.7)
-    nova.window.set_title(`ship {w}x{h}`)
-    local saved = nova.save.read("save.json")
-    if saved then nova.log("info", saved) end
-    for _, file in nova.fs.list("levels") do
-        print(file, nova.fs.exists("levels/" .. file))
+    nether.window.set_title(`ship {w}x{h}`)
+    local saved = nether.save.read("save.json")
+    if saved then nether.log("info", saved) end
+    for _, file in nether.fs.list("levels") do
+        print(file, nether.fs.exists("levels/" .. file))
     end
-    if nova.dev.enabled() then nova.dev.write_file("out.txt", "x") end
-    local discord = nova.ext.discord
+    if nether.dev.enabled() then nether.dev.write_file("out.txt", "x") end
+    local discord = nether.ext.discord
     if discord then discord.set_activity("menus") end
 end
 
-function nova.tick()
+function nether.tick()
     if input.pressed("jump") then audio.set_pitch(voice, 1.2) end
     name ..= input.text_typed()
     if input.key_pressed("f1") then input.start_text_input() end
@@ -43,11 +43,11 @@ function nova.tick()
     util.use(x + y, kind, device, player)
 end
 
-function nova.update(dt: number)
-    util.use(dt, nova.time(), nova.tick_alpha())
+function nether.update(dt: number)
+    util.use(dt, nether.time(), nether.tick_alpha())
 end
 
-function nova.draw()
+function nether.draw()
     g.set_target(canvas, { 0, 0, 0, 1 })
     g.sprite(ship, 10, 10, { ox = 0.5, oy = 0.5, rotation = 0.3, color = g.rgba(255, 255, 255, 128) })
     g.blit(ship, 0, 0, 16, 16, 0, 0, 8, 8)
@@ -66,6 +66,6 @@ function nova.draw()
     g.text(name, g.width() - tw, 8, 0xffffffff, 2, g.default_font())
 end
 
-function nova.shutdown()
-    nova.save.write("save.json", name)
+function nether.shutdown()
+    nether.save.write("save.json", name)
 end

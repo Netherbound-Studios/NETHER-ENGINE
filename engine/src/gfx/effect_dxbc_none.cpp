@@ -2,7 +2,7 @@
 
 #include "effect_internal.h"
 
-namespace nova::gfx::detail {
+namespace nether::gfx::detail {
 
 bool dxbc_compiler_available() { return false; }
 
@@ -11,4 +11,4 @@ bool compile_dxbc(const char*, usize, const char*, const char*, Array<u8>&, char
     return false;
 }
 
-}  // namespace nova::gfx::detail
+}  // namespace nether::gfx::detail

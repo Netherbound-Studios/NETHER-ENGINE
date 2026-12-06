@@ -1,9 +1,9 @@
--- Orb Runner: a tiny game written entirely in Luau on the NOVA runtime.
+-- Orb Runner: a tiny game written entirely in Luau on the NETHER runtime.
 -- Fly with WASD / left stick, collect blue orbs, avoid red mines.
 -- Space / A restarts after a crash. F5 reloads the scripts.
 
 local orbs = require("orbs")
-local g, input, audio = nova.graphics, nova.input, nova.audio
+local g, input, audio = nether.graphics, nether.input, nether.audio
 
 local ship_texture, pickup_sound, crash_sound
 local ship, things, state
@@ -19,7 +19,7 @@ local function reset()
     state = "playing"
 end
 
-function nova.init()
+function nether.init()
     g.set_background(0x0b0f1aff)
     ship_texture = g.load_texture("gfx/ship.png", "nearest")
     pickup_sound = audio.load_sound("sfx/pulse.wav")
@@ -38,8 +38,8 @@ end
 
 local ACCEL, DRAG, MAX_SPEED = 900, 2.5, 420
 
-function nova.update(dt)
-    if input.pressed("quit") then nova.quit() end
+function nether.update(dt)
+    if input.pressed("quit") then nether.quit() end
 
     if state ~= "playing" then
         if input.pressed("restart") then reset() end
@@ -102,7 +102,7 @@ local function centered(text, y, color, scale)
     g.text(text, (g.width() - w) / 2, y, color, scale)
 end
 
-function nova.draw()
+function nether.draw()
     g.set_camera(ship.x, ship.y, 1.5)
     draw_grid()
     orbs.draw(things)

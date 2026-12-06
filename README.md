@@ -1,8 +1,8 @@
-# NOVA
+# NETHER ENGINE
 
 A 2D game engine in C++20 on [SDL3](https://libsdl.org), built to make games three ways:
 
-- **Pure Luau**: a folder of scripts and assets, run by the `nova` runtime. No compiler
+- **Pure Luau**: a folder of scripts and assets, run by the `nether` runtime. No compiler
   needed. ([Lua API reference](docs/lua-api.md))
 - **C++ + Luau**: native code where it matters (platform SDKs, heavy systems) as
   extensions, gameplay in scripts.
@@ -21,30 +21,30 @@ packaging (with your icon and version info).
 
 ## Make a game in Luau (no C++)
 
-Install the `nova` command:
+Install the `nether` command:
 
 ```sh
 # macOS
-curl -fsSL https://github.com/Netherbound-Studios/NOVA-ENGINE/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/Netherbound-Studios/NETHER-ENGINE/releases/latest/download/install.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://github.com/Netherbound-Studios/NOVA-ENGINE/releases/latest/download/install.ps1 | iex
+irm https://github.com/Netherbound-Studios/NETHER-ENGINE/releases/latest/download/install.ps1 | iex
 ```
 
-It goes into `~/.nova` (Windows: `%LOCALAPPDATA%\nova`), is added to your PATH and checked
-against the release's SHA256SUMS. Later, `nova update` gets the newest version (`nova update
+It goes into `~/.nether` (Windows: `%LOCALAPPDATA%\nether`), is added to your PATH and checked
+against the release's SHA256SUMS. Later, `nether update` gets the newest version (`nether update
 0.3.0` a specific one). Options: a specific version (`| sh -s -- --version 0.2.0`, or
-`$env:NOVA_VERSION` on Windows), `--no-modify-path`, `--uninstall`.
+`$env:NETHER_VERSION` on Windows), `--no-modify-path`, `--uninstall`.
 
 Or download the runtime zip for your system from the
-[releases](https://github.com/Netherbound-Studios/NOVA-ENGINE/releases) and unzip it anywhere. Then:
+[releases](https://github.com/Netherbound-Studios/NETHER-ENGINE/releases) and unzip it anywhere. Then:
 
 ```
-nova new mygame       # a starter game
-nova mygame           # run it; F5 reloads the scripts
-nova package mygame   # dist/<title>/: the exe + data.pak (macOS: a .app), ready to ship
+nether new mygame       # a starter game
+nether mygame           # run it; F5 reloads the scripts
+nether package mygame   # dist/<title>/: the exe + data.pak (macOS: a .app), ready to ship
 ```
 
 The zip's [README](docs/runtime-readme.md) walks through it, and
@@ -65,7 +65,7 @@ Luau, stb, glslang...) are downloaded and built by CMake, pinned by hash.
 cmake --preset vs2022
 cmake --build --preset vs-debug          # or vs-release
 ctest --preset vs-debug                  # tests (some draw on the real GPU)
-build/vs2022/bin/Debug/nova.exe games/lua_demo
+build/vs2022/bin/Debug/nether.exe games/lua_demo
 ```
 
 Release packages:
@@ -87,27 +87,27 @@ cmake_minimum_required(VERSION 3.26)
 project(MyGame VERSION 1.0.0 LANGUAGES C CXX)
 
 include(FetchContent)
-FetchContent_Declare(NovaEngine
-    GIT_REPOSITORY https://github.com/Netherbound-Studios/NOVA-ENGINE.git
+FetchContent_Declare(NetherEngine
+    GIT_REPOSITORY https://github.com/Netherbound-Studios/NETHER-ENGINE.git
     GIT_TAG        <commit>)
-FetchContent_MakeAvailable(NovaEngine)
-nova_project_defaults()
+FetchContent_MakeAvailable(NetherEngine)
+nether_project_defaults()
 
 # A Luau game: the runtime built as your exe, running the assets folder.
-nova_add_lua_game(my_game
+nether_add_lua_game(my_game
     FOLDER    ${CMAKE_CURRENT_SOURCE_DIR}/assets
     PRODUCT   "My Game"
     VERSION   ${PROJECT_VERSION}
     ICON      icon.ico
     EXTENSIONS discord)            # optional native extensions, see below
-nova_package(my_game)              # package_my_game -> dist/
+nether_package(my_game)              # package_my_game -> dist/
 
-# Or a C++ game: nova_add_game(my_game SOURCES main.cpp ASSETS assets)
+# Or a C++ game: nether_add_game(my_game SOURCES main.cpp ASSETS assets)
 ```
 
-**Native extensions** expose C++ to scripts as `nova.ext.<name>`: define one with
-`NOVA_EXTENSION(name)` (see [extension.h](engine/lua/include/nova/lua/extension.h)) and
-`nova_add_extension(name SOURCES ... [PLATFORMS Windows ...])`. They are compiled in,
+**Native extensions** expose C++ to scripts as `nether.ext.<name>`: define one with
+`NETHER_EXTENSION(name)` (see [extension.h](engine/lua/include/nether/lua/extension.h)) and
+`nether_add_extension(name SOURCES ... [PLATFORMS Windows ...])`. They are compiled in,
 never loaded at runtime, and absent (`nil`) on platforms they don't support.
 
 [NOVA LANCER](https://github.com/Netherbound-Studios/NOVA-LANCER-LUA) is a complete game
@@ -117,13 +117,13 @@ built this way, with a Discord Rich Presence extension.
 
 | Path | |
 |---|---|
-| `engine/` | the library: `include/nova/` public headers, `src/` implementation, `lua/` the Luau bindings |
-| `runtime/` | `nova.exe` (run / new / package) and `nova_player.exe` |
+| `engine/` | the library: `include/nether/` public headers, `src/` implementation, `lua/` the Luau bindings |
+| `runtime/` | `nether.exe` (run / new / package) and `nether_player.exe` |
 | `games/` | `lua_demo` (Orb Runner, pure Luau), `sandbox` (C++ test bed) |
 | `tests/` | test executables, run by ctest |
 | `tools/` | host tools: shader compiler, pak builder |
 | `install/` | `install.sh` / `install.ps1`: the installers (attached to every release) |
-| `cmake/` | build functions: `nova_add_game`, `nova_add_lua_game`, `nova_add_extension`, `nova_package` |
+| `cmake/` | build functions: `nether_add_game`, `nether_add_lua_game`, `nether_add_extension`, `nether_package` |
 | `docs/` | Lua API reference, runtime README |
 
 Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md) (build, code rules, PRs, releases).
@@ -131,8 +131,8 @@ Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-NOVA is released under the [zlib license](LICENSE): use it for anything, commercial games
-included, and change it freely. Crediting NOVA in a shipped game is appreciated but not
+NETHER is released under the [zlib license](LICENSE): use it for anything, commercial games
+included, and change it freely. Crediting NETHER in a shipped game is appreciated but not
 required. Your games, scripts and assets are yours, under any terms you choose.
 
 Third-party licenses are collected into `THIRD_PARTY_NOTICES.txt` at build time and ship

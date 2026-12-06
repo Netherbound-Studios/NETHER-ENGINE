@@ -9,10 +9,10 @@
 
 #include "audio_internal.h"
 
-#include "nova/core/array.h"
-#include "nova/core/fs.h"
-#include "nova/core/log.h"
-#include "nova/core/math.h"
+#include "nether/core/array.h"
+#include "nether/core/fs.h"
+#include "nether/core/log.h"
+#include "nether/core/math.h"
 
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_init.h>
@@ -24,7 +24,7 @@
 
 #include <stdlib.h>  // free() for buffers stb_vorbis allocates
 
-namespace nova::audio {
+namespace nether::audio {
 namespace {
 
 constexpr u32 kChannels      = 2;
@@ -137,7 +137,7 @@ bool convert_to_mixer_format(const SDL_AudioSpec& src, const void* data, usize b
     int                 converted_len = 0;
     if (!SDL_ConvertAudioSamples(&src, static_cast<const Uint8*>(data), static_cast<int>(bytes), &dst, &converted,
                                  &converted_len)) {
-        NOVA_ERROR("audio conversion failed: %s", SDL_GetError());
+        NETHER_ERROR("audio conversion failed: %s", SDL_GetError());
         return false;
     }
     out.frames  = static_cast<u32>(converted_len) / (sizeof(f32) * kChannels);
@@ -154,7 +154,7 @@ bool decode(const void* data, usize size, SoundSlot& out) {
         Uint8*        pcm  = nullptr;
         Uint32        len  = 0;
         if (!SDL_LoadWAV_IO(SDL_IOFromConstMem(data, size), true, &spec, &pcm, &len)) {
-            NOVA_ERROR("WAV decode failed: %s", SDL_GetError());
+            NETHER_ERROR("WAV decode failed: %s", SDL_GetError());
             return false;
         }
         const bool ok = convert_to_mixer_format(spec, pcm, len, out);
@@ -166,7 +166,7 @@ bool decode(const void* data, usize size, SoundSlot& out) {
         short* pcm      = nullptr;
         const int samples = stb_vorbis_decode_memory(bytes, static_cast<int>(size), &channels, &rate, &pcm);
         if (samples < 0 || !pcm) {
-            NOVA_ERROR("OGG decode failed");
+            NETHER_ERROR("OGG decode failed");
             return false;
         }
         const SDL_AudioSpec spec = {SDL_AUDIO_S16, channels, rate};
@@ -174,7 +174,7 @@ bool decode(const void* data, usize size, SoundSlot& out) {
         free(pcm);
         return ok;
     }
-    NOVA_ERROR("unknown audio format (expected WAV or OGG)");
+    NETHER_ERROR("unknown audio format (expected WAV or OGG)");
     return false;
 }
 
@@ -321,7 +321,7 @@ Sound load_sound_from_memory(const void* data, usize size) {
     } else {
         if (g.sounds.size() >= 0xFFFF) {
             mem::free(decoded.samples);
-            NOVA_ERROR("load_sound: too many sounds");
+            NETHER_ERROR("load_sound: too many sounds");
             return {};
         }
         index = g.sounds.size();
@@ -338,7 +338,7 @@ Sound load_sound(const char* asset_path) {
     Array<u8> bytes;
     if (!fs::read_asset(asset_path, bytes)) return {};
     const Sound s = load_sound_from_memory(bytes.data(), bytes.size());
-    if (s.id == 0) NOVA_ERROR("load_sound: failed to load '%s'", asset_path);
+    if (s.id == 0) NETHER_ERROR("load_sound: failed to load '%s'", asset_path);
     return s;
 }
 
@@ -473,13 +473,13 @@ bool play_music(const char* asset_path, const MusicParams& params) {
     MusicTrack track;
     if (!fs::read_asset(asset_path, track.file)) return false;
     if (track.file.size() < 4 || SDL_memcmp(track.file.data(), "OggS", 4) != 0) {
-        NOVA_ERROR("play_music: '%s' is not an OGG file (play WAV music with play() on Bus::Music)", asset_path);
+        NETHER_ERROR("play_music: '%s' is not an OGG file (play WAV music with play() on Bus::Music)", asset_path);
         return false;
     }
     int error     = 0;
     track.decoder = stb_vorbis_open_memory(track.file.data(), static_cast<int>(track.file.size()), &error, nullptr);
     if (!track.decoder) {
-        NOVA_ERROR("play_music: cannot decode '%s' (stb_vorbis error %d)", asset_path, error);
+        NETHER_ERROR("play_music: cannot decode '%s' (stb_vorbis error %d)", asset_path, error);
         return false;
     }
     const stb_vorbis_info info = stb_vorbis_get_info(track.decoder);
@@ -487,7 +487,7 @@ bool play_music(const char* asset_path, const MusicParams& params) {
     const SDL_AudioSpec   dst  = {SDL_AUDIO_F32, static_cast<int>(kChannels), static_cast<int>(kSampleRate)};
     track.converter            = SDL_CreateAudioStream(&src, &dst);
     if (!track.converter) {
-        NOVA_ERROR("play_music: SDL_CreateAudioStream failed: %s", SDL_GetError());
+        NETHER_ERROR("play_music: SDL_CreateAudioStream failed: %s", SDL_GetError());
         release_track(track);
         return false;
     }
@@ -593,7 +593,7 @@ bool init(bool open_device) {
 
     if (!SDL_WasInit(SDL_INIT_AUDIO)) {
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-            NOVA_WARN("audio unavailable (%s); running silently", SDL_GetError());
+            NETHER_WARN("audio unavailable (%s); running silently", SDL_GetError());
             return true;
         }
         g.owns_subsystem = true;
@@ -601,11 +601,11 @@ bool init(bool open_device) {
     const SDL_AudioSpec spec = {SDL_AUDIO_F32, static_cast<int>(kChannels), static_cast<int>(kSampleRate)};
     g.device = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, device_callback, nullptr);
     if (!g.device) {
-        NOVA_WARN("no audio device (%s); running silently", SDL_GetError());
+        NETHER_WARN("no audio device (%s); running silently", SDL_GetError());
         return true;
     }
     SDL_ResumeAudioStreamDevice(g.device);
-    NOVA_INFO("audio: %s", SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(g.device)));
+    NETHER_INFO("audio: %s", SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(g.device)));
     return true;
 }
 
@@ -642,4 +642,4 @@ void mix(f32* out, u32 frames) {
 }
 
 }  // namespace detail
-}  // namespace nova::audio
+}  // namespace nether::audio

@@ -1,18 +1,18 @@
 // Audio mixer tests. The mixer runs without an audio device and the tests call
 // mix() directly, so results are exact and deterministic.
 //
-// Optional: set NOVA_TEST_OGG to the path of an .ogg file to also test OGG
+// Optional: set NETHER_TEST_OGG to the path of an .ogg file to also test OGG
 // decoding and streamed music.
 
 #include "audio/audio_internal.h"
 #include "test.h"
 
-#include <nova/nova.h>
+#include <nether/nether.h>
 
 #include <SDL3/SDL.h>
 
-using namespace nova;
-using namespace nova::audio;
+using namespace nether;
+using namespace nether::audio;
 
 namespace {
 
@@ -85,7 +85,7 @@ void reset() {
 
 }  // namespace
 
-NOVA_TEST(wav_load_and_duration) {
+NETHER_TEST(wav_load_and_duration) {
     reset();
     const Sound s = make_constant_sound();
     CHECK(sound_valid(s));
@@ -94,7 +94,7 @@ NOVA_TEST(wav_load_and_duration) {
     CHECK(!device_open());
 }
 
-NOVA_TEST(play_mixes_samples) {
+NETHER_TEST(play_mixes_samples) {
     reset();
     const Voice v = play(make_constant_sound());
     CHECK(is_playing(v));
@@ -103,7 +103,7 @@ NOVA_TEST(play_mixes_samples) {
     CHECK(approx(left(49), 0.5f) && approx(right(49), -0.25f));
 }
 
-NOVA_TEST(silence_when_nothing_plays) {
+NETHER_TEST(silence_when_nothing_plays) {
     reset();
     mix(64);
     bool silent = true;
@@ -111,7 +111,7 @@ NOVA_TEST(silence_when_nothing_plays) {
     CHECK(silent);
 }
 
-NOVA_TEST(volume_pan_bus_master) {
+NETHER_TEST(volume_pan_bus_master) {
     reset();
     PlayParams p;
     p.volume = 0.5f;
@@ -132,7 +132,7 @@ NOVA_TEST(volume_pan_bus_master) {
     CHECK(approx(left(0), 0.5f * 0.25f + 0.5f * 0.5f));
 }
 
-NOVA_TEST(one_shot_ends_and_handle_goes_stale) {
+NETHER_TEST(one_shot_ends_and_handle_goes_stale) {
     reset();
     const Voice v = play(make_constant_sound());
     mix(150);
@@ -143,7 +143,7 @@ NOVA_TEST(one_shot_ends_and_handle_goes_stale) {
     stop(v);
 }
 
-NOVA_TEST(looping_wraps) {
+NETHER_TEST(looping_wraps) {
     reset();
     PlayParams p;
     p.loop        = true;
@@ -157,7 +157,7 @@ NOVA_TEST(looping_wraps) {
     CHECK(left(0) == 0.0f);
 }
 
-NOVA_TEST(pitch_resamples) {
+NETHER_TEST(pitch_resamples) {
     reset();
     PlayParams p;
     p.pitch = 2.0f;
@@ -175,7 +175,7 @@ NOVA_TEST(pitch_resamples) {
     CHECK(approx(left(1), 0.5f * 32.0f / 32768.0f));  // halfway between frames 0 and 1
 }
 
-NOVA_TEST(fades) {
+NETHER_TEST(fades) {
     reset();
     PlayParams p;
     p.loop        = true;
@@ -194,7 +194,7 @@ NOVA_TEST(fades) {
     CHECK(!is_playing(v));
 }
 
-NOVA_TEST(voice_stealing_prefers_oldest_one_shot) {
+NETHER_TEST(voice_stealing_prefers_oldest_one_shot) {
     reset();
     const Sound s = make_constant_sound();
     PlayParams  looped;
@@ -212,7 +212,7 @@ NOVA_TEST(voice_stealing_prefers_oldest_one_shot) {
     CHECK(is_playing(music));
 }
 
-NOVA_TEST(destroy_sound_stops_its_voices) {
+NETHER_TEST(destroy_sound_stops_its_voices) {
     reset();
     const Sound s = make_constant_sound();
     PlayParams  p;
@@ -228,7 +228,7 @@ NOVA_TEST(destroy_sound_stops_its_voices) {
     CHECK(left(0) == 0.0f);
 }
 
-NOVA_TEST(resamples_on_load) {
+NETHER_TEST(resamples_on_load) {
     reset();
     i16 pcm[100] = {};
     Array<u8> wav;
@@ -237,7 +237,7 @@ NOVA_TEST(resamples_on_load) {
     CHECK(SDL_fabsf(sound_duration(s) - 100.0f / 24000.0f) < 0.0005f);
 }
 
-NOVA_TEST(clipping_and_pause_all) {
+NETHER_TEST(clipping_and_pause_all) {
     reset();
     const Sound s = make_constant_sound();
     play(s);
@@ -253,10 +253,10 @@ NOVA_TEST(clipping_and_pause_all) {
     CHECK(approx(left(0), 1.0f));
 }
 
-NOVA_TEST(optional_ogg_sound_and_music) {
-    const char* path = SDL_getenv("NOVA_TEST_OGG");
+NETHER_TEST(optional_ogg_sound_and_music) {
+    const char* path = SDL_getenv("NETHER_TEST_OGG");
     if (!path) {
-        printf("  (set NOVA_TEST_OGG=<file.ogg> to test OGG decoding)\n");
+        printf("  (set NETHER_TEST_OGG=<file.ogg> to test OGG decoding)\n");
         return;
     }
     reset();
@@ -302,7 +302,7 @@ NOVA_TEST(optional_ogg_sound_and_music) {
 
 int main(int, char**) {
     detail::init(false);
-    const int result = nova_test::run_all();
+    const int result = nether_test::run_all();
     detail::shutdown();
     if (mem::live_allocations() != 0) {
         printf("audio_test: %lld allocation(s) leaked\n", static_cast<long long>(mem::live_allocations()));

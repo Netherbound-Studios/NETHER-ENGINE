@@ -4,7 +4,7 @@
 #include "gfx/gfx_internal.h"
 #include "test.h"
 
-#include <nova/nova.h>
+#include <nether/nether.h>
 
 #include <SDL3/SDL.h>
 
@@ -18,7 +18,7 @@
     #pragma warning(pop)
 #endif
 
-using namespace nova;
+using namespace nether;
 
 namespace {
 
@@ -76,7 +76,7 @@ gfx::Texture g_target;
 
 }  // namespace
 
-NOVA_TEST(clear_fills_target) {
+NETHER_TEST(clear_fills_target) {
     Array<u8> px;
     render(g_target, gfx::kRed, [] {}, px);
     CHECK(px.size() == kSize * kSize * 4);
@@ -84,7 +84,7 @@ NOVA_TEST(clear_fills_target) {
     CHECK(near(at(px, 63, 63), 255, 0, 0));
 }
 
-NOVA_TEST(screen_space_origin_is_top_left_y_down) {
+NETHER_TEST(screen_space_origin_is_top_left_y_down) {
     Array<u8> px;
     render(g_target, gfx::kBlack, [] {
         draw::rect({0, 0, 16, 16}, gfx::kGreen);    // top-left
@@ -97,13 +97,13 @@ NOVA_TEST(screen_space_origin_is_top_left_y_down) {
     CHECK(near(at(px, 16, 16), 0, 0, 0));  // rect edge is exclusive
 }
 
-NOVA_TEST(alpha_blending) {
+NETHER_TEST(alpha_blending) {
     Array<u8> px;
     render(g_target, gfx::kBlack, [] { draw::rect({0, 0, 64, 64}, {1.0f, 0.0f, 0.0f, 0.5f}); }, px);
     CHECK(near(at(px, 10, 10), 128, 0, 0));
 }
 
-NOVA_TEST(sprite_texels_and_flip) {
+NETHER_TEST(sprite_texels_and_flip) {
     const gfx::Texture tex = make_quad_texture();
     Array<u8>          px;
     render(g_target, gfx::kBlack, [&] {
@@ -128,7 +128,7 @@ NOVA_TEST(sprite_texels_and_flip) {
     gfx::destroy_texture(tex);
 }
 
-NOVA_TEST(sprite_tint_and_source_rect) {
+NETHER_TEST(sprite_tint_and_source_rect) {
     const gfx::Texture tex = make_quad_texture();
     Array<u8>          px;
     render(g_target, gfx::kBlack, [&] {
@@ -144,7 +144,7 @@ NOVA_TEST(sprite_tint_and_source_rect) {
     gfx::destroy_texture(tex);
 }
 
-NOVA_TEST(sprite_rotation_and_origin) {
+NETHER_TEST(sprite_rotation_and_origin) {
     Array<u8> px;
     render(g_target, gfx::kBlack, [] {
         draw::Sprite s;
@@ -160,7 +160,7 @@ NOVA_TEST(sprite_rotation_and_origin) {
     CHECK(near(at(px, 15, 32), 0, 0, 0));        // where the horizontal bar would have been
 }
 
-NOVA_TEST(camera_centers_and_zooms) {
+NETHER_TEST(camera_centers_and_zooms) {
     Array<u8> px;
     render(g_target, gfx::kBlack, [] {
         draw::Camera2D cam;
@@ -178,7 +178,7 @@ NOVA_TEST(camera_centers_and_zooms) {
     CHECK(near(at(px, 1, 1), 0, 0, 255));
 }
 
-NOVA_TEST(screen_world_round_trip) {
+NETHER_TEST(screen_world_round_trip) {
     Array<u8>      px;
     draw::Camera2D cam;
     cam.position = {10, -20};
@@ -193,7 +193,7 @@ NOVA_TEST(screen_world_round_trip) {
     CHECK(SDL_fabsf(draw::world_to_screen(cam, cam.position).x - 32.0f) < 0.01f);
 }
 
-NOVA_TEST(shapes) {
+NETHER_TEST(shapes) {
     Array<u8> px;
     render(g_target, gfx::kBlack, [] {
         draw::circle({16, 16}, 10, gfx::kRed);
@@ -211,7 +211,7 @@ NOVA_TEST(shapes) {
     CHECK(near(at(px, 12, 50), 0, 0, 0));       // outline interior
 }
 
-NOVA_TEST(batching_merges_draw_calls) {
+NETHER_TEST(batching_merges_draw_calls) {
     const gfx::Texture a = make_quad_texture();
     const gfx::Texture b = make_quad_texture();
     Array<u8>          px;
@@ -234,7 +234,7 @@ NOVA_TEST(batching_merges_draw_calls) {
     gfx::destroy_texture(b);
 }
 
-NOVA_TEST(png_decode_round_trip) {
+NETHER_TEST(png_decode_round_trip) {
     // Encode a 3x2 image to PNG in memory, decode it through the engine, read it back.
     const u8 src[3 * 2 * 4] = {
         255, 0,   0,   255, 0,   255, 0,   255, 0,   0,   255, 255,
@@ -262,7 +262,7 @@ NOVA_TEST(png_decode_round_trip) {
     CHECK(gfx::load_texture_from_memory("not an image", 12).id == 0);
 }
 
-NOVA_TEST(stale_handles_are_rejected) {
+NETHER_TEST(stale_handles_are_rejected) {
     const gfx::Texture first = make_quad_texture();
     CHECK(gfx::texture_valid(first));
     gfx::destroy_texture(first);
@@ -283,7 +283,7 @@ NOVA_TEST(stale_handles_are_rejected) {
     CHECK(near(at(px, 0, 0), 0, 0, 0));
 }
 
-NOVA_TEST(default_font_metrics) {
+NETHER_TEST(default_font_metrics) {
     const gfx::Font f = gfx::default_font();
     CHECK(gfx::font_valid(f));
     CHECK(gfx::font_size(f) == 13.0f);
@@ -304,7 +304,7 @@ NOVA_TEST(default_font_metrics) {
     CHECK(SDL_fabsf(gfx::measure_text(f, "\xE6\x97\xA5").x - one.x) < 0.01f);   // 日
 }
 
-NOVA_TEST(text_renders_where_asked) {
+NETHER_TEST(text_renders_where_asked) {
     Array<u8> px;
     Vec2      size;
     render(g_target, gfx::kBlack, [&] {
@@ -328,9 +328,9 @@ NOVA_TEST(text_renders_where_asked) {
     CHECK(lit_outside == 0);
 }
 
-NOVA_TEST(load_and_destroy_fonts) {
+NETHER_TEST(load_and_destroy_fonts) {
     Array<u8> ttf;
-    CHECK(fs::read_file(NOVA_TEST_FONT_PATH, ttf));
+    CHECK(fs::read_file(NETHER_TEST_FONT_PATH, ttf));
     const gfx::Font big = gfx::load_font_from_memory(ttf.data(), ttf.size(), 26.0f);
     CHECK(gfx::font_valid(big));
     CHECK(SDL_fabsf(gfx::font_line_height(big) - 2.0f * gfx::font_line_height(gfx::default_font())) < 1.0f);
@@ -351,7 +351,7 @@ NOVA_TEST(load_and_destroy_fonts) {
     CHECK(gfx::load_font_from_memory("nope", 4, 12.0f).id == 0);
 }
 
-NOVA_TEST(blend_modes) {
+NETHER_TEST(blend_modes) {
     Array<u8> px;
     render(g_target, {0.25f, 0.0f, 0.0f, 1.0f}, [] {
         draw::set_blend(draw::Blend::Additive);
@@ -374,13 +374,13 @@ NOVA_TEST(blend_modes) {
     CHECK(draw::blend() == draw::Blend::Alpha);
 }
 
-NOVA_TEST(begin_resets_blend) {
+NETHER_TEST(begin_resets_blend) {
     Array<u8> px;
     render(g_target, gfx::kBlack, [] { draw::set_blend(draw::Blend::Additive); }, px);
     render(g_target, gfx::kBlack, [] { CHECK(draw::blend() == draw::Blend::Alpha); }, px);
 }
 
-NOVA_TEST(texture_wrap_repeat) {
+NETHER_TEST(texture_wrap_repeat) {
     const gfx::Texture tex = make_quad_texture();
     Array<u8>          px;
     auto               draw_tiled = [&] {
@@ -409,7 +409,7 @@ gfx::Effect make_effect(const char* source, char* error = nullptr, usize error_s
 
 // Custom pixel shaders: params, texture sampling through tex(), pixel position,
 // resolution, batching with other draws and the default shader around them.
-NOVA_TEST(shader_effects) {
+NETHER_TEST(shader_effects) {
     CHECK(gfx::effects_supported());
     // swaps red and blue of what's drawn, then mixes in params[0]
     const gfx::Effect swap = make_effect(
@@ -480,9 +480,9 @@ NOVA_TEST(shader_effects) {
     gfx::destroy_texture(tex);
 }
 
-NOVA_TEST(decode_image_matches_texture_load) {
+NETHER_TEST(decode_image_matches_texture_load) {
     Array<u8> file;
-    CHECK(fs::read_file(NOVA_TEST_PNG_PATH, file));
+    CHECK(fs::read_file(NETHER_TEST_PNG_PATH, file));
     Array<u8> rgba;
     u32       w = 0, h = 0;
     CHECK(gfx::decode_image(file.data(), file.size(), rgba, w, h));
@@ -499,7 +499,7 @@ int main(int, char**) {
     }
     g_target = make_target();
 
-    const int result = nova_test::run_all();
+    const int result = nether_test::run_all();
 
     gfx::destroy_texture(g_target);
     gfx::detail::shutdown();

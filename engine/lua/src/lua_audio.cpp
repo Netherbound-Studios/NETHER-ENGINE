@@ -1,15 +1,15 @@
-// nova.audio: sounds, voices, music, buses.
+// nether.audio: sounds, voices, music, buses.
 //
-//   local jump = nova.audio.load_sound("sfx/jump.wav")
-//   nova.audio.play(jump, {volume = 0.8, pitch = 1.1})
-//   nova.audio.play_music("music/theme.ogg", {fade_in = 2})
-//   nova.audio.set_bus_volume("music", 0.5)
+//   local jump = nether.audio.load_sound("sfx/jump.wav")
+//   nether.audio.play(jump, {volume = 0.8, pitch = 1.1})
+//   nether.audio.play_music("music/theme.ogg", {fade_in = 2})
+//   nether.audio.set_bus_volume("music", 0.5)
 
 #include "lua_internal.h"
 
-#include "nova/audio/audio.h"
+#include "nether/audio/audio.h"
 
-namespace nova::lua {
+namespace nether::lua {
 namespace {
 
 Array<u32> g_sounds;  // loaded by scripts, freed at lua::shutdown
@@ -161,7 +161,7 @@ void open_audio(lua_State* L) {
         {"master_volume", l_master_volume},
         {nullptr, nullptr},
     };
-    lua_getglobal(L, "nova");
+    lua_getglobal(L, "nether");
     push_library(L, kFunctions);
     lua_setfield(L, -2, "audio");
     lua_pop(L, 1);
@@ -173,4 +173,4 @@ void release_audio() {
 }
 
 }  // namespace detail
-}  // namespace nova::lua
+}  // namespace nether::lua

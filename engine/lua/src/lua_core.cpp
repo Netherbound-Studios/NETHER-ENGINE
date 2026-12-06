@@ -1,12 +1,12 @@
-// nova.* basics, print and require.
+// nether.* basics, print and require.
 
 #include "lua_internal.h"
 
-#include "nova/app.h"
-#include "nova/core/fs.h"
-#include "nova/core/log.h"
+#include "nether/app.h"
+#include "nether/core/fs.h"
+#include "nether/core/log.h"
 
-namespace nova::lua::detail {
+namespace nether::lua::detail {
 namespace {
 
 // print(...) -> engine log
@@ -26,7 +26,7 @@ int l_print(lua_State* L) {
         lua_pop(L, 1);
     }
     line[used] = '\0';
-    NOVA_INFO("%s", line);
+    NETHER_INFO("%s", line);
     return 0;
 }
 
@@ -89,7 +89,7 @@ int l_require(lua_State* L) {
     const usize base_len = SDL_strlen(base);
     if (base_len > 5 && SDL_strcmp(base + base_len - 5, ".luau") == 0) base[base_len - 5] = '\0';
 
-    lua_getfield(L, LUA_REGISTRYINDEX, "nova_modules");
+    lua_getfield(L, LUA_REGISTRYINDEX, "nether_modules");
     lua_getfield(L, -1, base);  // keyed by file, so "ui.button" and "./button" share one module
     if (!lua_isnil(L, -1)) return 1;  // cached
     lua_pop(L, 1);
@@ -123,17 +123,17 @@ int l_require(lua_State* L) {
 }
 
 int l_time(lua_State* L) {
-    lua_pushnumber(L, nova::time_seconds());
+    lua_pushnumber(L, nether::time_seconds());
     return 1;
 }
 
 int l_frame(lua_State* L) {
-    lua_pushnumber(L, static_cast<f64>(nova::frame_index()));
+    lua_pushnumber(L, static_cast<f64>(nether::frame_index()));
     return 1;
 }
 
 int l_quit(lua_State*) {
-    nova::request_quit();
+    nether::request_quit();
     return 0;
 }
 
@@ -142,10 +142,10 @@ int l_log(lua_State* L) {
     const int                level     = luaL_checkoption(L, 1, nullptr, kLevels);
     const char*              msg       = luaL_checkstring(L, 2);
     switch (level) {
-        case 0: NOVA_INFO("%s", msg); break;
-        case 1: NOVA_WARN("%s", msg); break;
-        case 2: NOVA_ERROR("%s", msg); break;
-        default: NOVA_TRACE("%s", msg); break;
+        case 0: NETHER_INFO("%s", msg); break;
+        case 1: NETHER_WARN("%s", msg); break;
+        case 2: NETHER_ERROR("%s", msg); break;
+        default: NETHER_TRACE("%s", msg); break;
     }
     return 0;
 }
@@ -168,7 +168,7 @@ void open_core(lua_State* L) {
     push_library(L, kFunctions);
     lua_pushstring(L, "0.1.0");
     lua_setfield(L, -2, "version");
-    lua_setglobal(L, "nova");
+    lua_setglobal(L, "nether");
 }
 
 f32 field_f32(lua_State* L, int t, const char* key, f32 fallback) {
@@ -185,4 +185,4 @@ bool field_bool(lua_State* L, int t, const char* key, bool fallback) {
     return v;
 }
 
-}  // namespace nova::lua::detail
+}  // namespace nether::lua::detail

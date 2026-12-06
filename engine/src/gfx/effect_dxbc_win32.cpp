@@ -4,7 +4,7 @@
 
 #include "effect_internal.h"
 
-#include "nova/core/log.h"
+#include "nether/core/log.h"
 
 #include <SDL3/SDL_loadso.h>
 
@@ -12,7 +12,7 @@
 #define NOMINMAX
 #include <d3dcompiler.h>
 
-namespace nova::gfx::detail {
+namespace nether::gfx::detail {
 namespace {
 
 using D3DCompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT,
@@ -27,7 +27,7 @@ bool load() {
     g_tried   = true;
     g_library = SDL_LoadObject("d3dcompiler_47.dll");
     if (g_library) g_compile = reinterpret_cast<D3DCompileFn>(SDL_LoadFunction(g_library, "D3DCompile"));
-    if (!g_compile) NOVA_WARN("effects: d3dcompiler_47.dll not available: %s", SDL_GetError());
+    if (!g_compile) NETHER_WARN("effects: d3dcompiler_47.dll not available: %s", SDL_GetError());
     return g_compile != nullptr;
 }
 
@@ -43,7 +43,7 @@ bool compile_dxbc(const char* source, usize size, const char* name, const char* 
     }
     ID3DBlob*              code     = nullptr;
     ID3DBlob*              messages = nullptr;
-    const D3D_SHADER_MACRO defines[] = {{"NOVA_SPIRV", "0"}, {nullptr, nullptr}};
+    const D3D_SHADER_MACRO defines[] = {{"NETHER_SPIRV", "0"}, {nullptr, nullptr}};
     const HRESULT hr = g_compile(source, size, name, defines, nullptr, "main", target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &messages);
     bool ok = SUCCEEDED(hr) && code;
     if (ok) {
@@ -66,4 +66,4 @@ bool compile_dxbc(const char* source, usize size, const char* name, const char* 
     return ok;
 }
 
-}  // namespace nova::gfx::detail
+}  // namespace nether::gfx::detail

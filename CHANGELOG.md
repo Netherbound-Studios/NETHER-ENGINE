@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to NOVA. The format follows [Keep a Changelog](https://keepachangelog.com),
+All notable changes to NETHER. The format follows [Keep a Changelog](https://keepachangelog.com),
 versions follow [Semantic Versioning](https://semver.org) (before 1.0, minor versions may
 change the API). A release's notes on GitHub are its section below.
 
@@ -21,15 +21,15 @@ The first public release.
   archives and drop-in mods.
 
 ### Luau
-- The `nova` runtime: games as folders of Luau scripts, F5 hot reload, on-screen errors.
-- `nova new`, `nova package` (exe + data.pak; a `.app` on macOS), `nova check` (type
-  checking), `nova editor` (VS Code autocomplete), `nova update`.
-- Native extensions: C++ compiled into a game's exe, exposed as `nova.ext.<name>`.
+- The `nether` runtime: games as folders of Luau scripts, F5 hot reload, on-screen errors.
+- `nether new`, `nether package` (exe + data.pak; a `.app` on macOS), `nether check` (type
+  checking), `nether editor` (VS Code autocomplete), `nether update`.
+- Native extensions: C++ compiled into a game's exe, exposed as `nether.ext.<name>`.
 
 ### Platforms and distribution
 - Windows x64 and macOS 11+ (universal: Apple silicon and Intel).
-- Install scripts (`install.sh`, `install.ps1`) with checksum verification; `nova update`
+- Install scripts (`install.sh`, `install.ps1`) with checksum verification; `nether update`
   and a once-a-day notice when a newer release is out.
 
-[Unreleased]: https://github.com/Netherbound-Studios/NOVA-ENGINE/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/Netherbound-Studios/NOVA-ENGINE/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Netherbound-Studios/NETHER-ENGINE/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Netherbound-Studios/NETHER-ENGINE/releases/tag/v0.1.0

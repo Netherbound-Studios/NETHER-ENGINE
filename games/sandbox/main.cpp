@@ -7,11 +7,11 @@
 //   Quit  (Escape / Back button)
 //   --frames N on the command line quits after N frames (smoke tests).
 
-#include <nova/nova.h>
+#include <nether/nether.h>
 
 #include <SDL3/SDL_stdinc.h>
 
-using namespace nova;
+using namespace nether;
 
 namespace {
 
@@ -128,7 +128,7 @@ bool init(void* user) {
         star.color    = {random_range(0.5f, 1.0f), random_range(0.5f, 1.0f), random_range(0.5f, 1.0f), 0.8f};
     }
 
-    NOVA_INFO("sandbox: init (backend %s)", gfx::backend_name());
+    NETHER_INFO("sandbox: init (backend %s)", gfx::backend_name());
     return true;
 }
 
@@ -198,7 +198,7 @@ void update(void* user, f32 dt) {
     ++s.fps_count;
     if (s.fps_timer >= 1.0f) {
         const draw::Stats st = draw::last_stats();
-        NOVA_TRACE("fps: %u | draw calls %u, vertices %u", s.fps_count, st.draw_calls, st.vertices);
+        NETHER_TRACE("fps: %u | draw calls %u, vertices %u", s.fps_count, st.draw_calls, st.vertices);
         s.fps_shown = s.fps_count;
         s.fps_timer = 0.0f;
         s.fps_count = 0;
@@ -257,7 +257,7 @@ void render(void* user, gfx::Frame& frame) {
     const f32 w = static_cast<f32>(frame.width);
     const f32 h = static_cast<f32>(frame.height);
 
-    draw::text("NOVA SANDBOX", {16, 14}, gfx::rgba(0x5ab4f0ff), 2.0f);
+    draw::text("NETHER SANDBOX", {16, 14}, gfx::rgba(0x5ab4f0ff), 2.0f);
     draw::rect({16, 48, 220, 6}, gfx::rgba(0x00000088));
     draw::rect({17, 49, 218 * (1.0f - s.flash), 4}, gfx::rgba(0x5ab4f0ff));
 
@@ -287,12 +287,12 @@ void shutdown(void* user) {
     gfx::destroy_texture(s.ship);
     audio::destroy_sound(s.pulse_sound);
     audio::destroy_sound(s.hum_sound);
-    NOVA_INFO("sandbox: shutdown");
+    NETHER_INFO("sandbox: shutdown");
 }
 
 }  // namespace
 
-AppConfig nova_main(int argc, char** argv) {
+AppConfig nether_main(int argc, char** argv) {
     for (int i = 1; i + 1 < argc; ++i) {
         if (SDL_strcmp(argv[i], "--frames") == 0) {
             g_sandbox.quit_after_frames = SDL_strtoull(argv[i + 1], nullptr, 10);
@@ -300,7 +300,7 @@ AppConfig nova_main(int argc, char** argv) {
     }
 
     AppConfig cfg;
-    cfg.title    = "NOVA Sandbox";
+    cfg.title    = "NETHER Sandbox";
     cfg.user     = &g_sandbox;
     cfg.init     = init;
     cfg.update   = update;

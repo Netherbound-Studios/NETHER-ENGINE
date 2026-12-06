@@ -1,5 +1,5 @@
 # Builds and tests the engine on Windows and macOS on every push and pull
-# request. A tag vX.Y.Z also packages the runtime (nova + nova_player + docs +
+# request. A tag vX.Y.Z also packages the runtime (nether + nether_player + docs +
 # demo) per platform and publishes them as one GitHub release with a SHA256SUMS
 # file and the install scripts (install/): what Lua developers start from.
 name: build
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v7
       - id: read
         run: |
-          version=$(sed -nE 's/^project\(NovaEngine VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          version=$(sed -nE 's/^project\(NetherEngine VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
@@ -59,18 +59,18 @@ jobs:
       - name: Install script smoke test
         shell: powershell
         run: |
-          $env:NOVA_HOME = Join-Path $env:RUNNER_TEMP 'nova-home'
-          $zip = (Get-ChildItem dist\NOVA-*-windows-x64.zip).FullName
+          $env:NETHER_HOME = Join-Path $env:RUNNER_TEMP 'nether-home'
+          $zip = (Get-ChildItem dist\NETHER-*-windows-x64.zip).FullName
           .\install\install.ps1 -From $zip -NoModifyPath
-          & (Join-Path $env:NOVA_HOME 'bin\nova.cmd') --version
+          & (Join-Path $env:NETHER_HOME 'bin\nether.cmd') --version
           if ($LASTEXITCODE -ne 0) { exit 1 }
           .\install\install.ps1 -Uninstall
-          if (Test-Path $env:NOVA_HOME) { exit 1 }
+          if (Test-Path $env:NETHER_HOME) { exit 1 }
 
       - uses: actions/upload-artifact@v7
         with:
-          name: nova-runtime-windows-x64
-          path: dist/NOVA-*-windows-x64.zip
+          name: nether-runtime-windows-x64
+          path: dist/NETHER-*-windows-x64.zip
           if-no-files-found: error
 
   macos:
@@ -95,7 +95,7 @@ jobs:
 
       - name: Check the binaries are universal
         run: |
-          for exe in build/ninja/bin/Release/nova build/ninja/bin/Release/nova_player; do
+          for exe in build/ninja/bin/Release/nether build/ninja/bin/Release/nether_player; do
             lipo "$exe" -verify_arch arm64 x86_64 || { lipo -info "$exe"; exit 1; }
           done
 
@@ -104,19 +104,19 @@ jobs:
 
       - name: Install script smoke test
         run: |
-          export NOVA_HOME="$RUNNER_TEMP/nova-home"
-          sh install/install.sh --from dist/NOVA-*-macos.zip --no-modify-path
-          "$NOVA_HOME/bin/nova" --version
-          "$NOVA_HOME/bin/nova" new "$RUNNER_TEMP/starter"
-          "$NOVA_HOME/bin/nova" package "$RUNNER_TEMP/starter" --out "$RUNNER_TEMP/dist"
+          export NETHER_HOME="$RUNNER_TEMP/nether-home"
+          sh install/install.sh --from dist/NETHER-*-macos.zip --no-modify-path
+          "$NETHER_HOME/bin/nether" --version
+          "$NETHER_HOME/bin/nether" new "$RUNNER_TEMP/starter"
+          "$NETHER_HOME/bin/nether" package "$RUNNER_TEMP/starter" --out "$RUNNER_TEMP/dist"
           codesign --verify --strict "$RUNNER_TEMP"/dist/*/*.app
           sh install/install.sh --uninstall
-          test ! -e "$NOVA_HOME"
+          test ! -e "$NETHER_HOME"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: nova-runtime-macos
-          path: dist/NOVA-*-macos.zip
+          name: nether-runtime-macos
+          path: dist/NETHER-*-macos.zip
           if-no-files-found: error
 
   release:
@@ -128,14 +128,14 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: nova-runtime-*
+          pattern: nether-runtime-*
           merge-multiple: true
           path: release
 
       - name: Checksums
         working-directory: release
         run: |
-          sha256sum NOVA-*.zip > SHA256SUMS
+          sha256sum NETHER-*.zip > SHA256SUMS
           cat SHA256SUMS
 
       # the release notes: CHANGELOG.md's section for this version
@@ -145,7 +145,7 @@ jobs:
         run: |
           awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {on=1; next} on && /^## \[/ {exit}
                                on && /^\[[^]]+\]: / {next} on {print}' CHANGELOG.md | sed -e '/./,$!d' > notes.md
-          printf '\n**Install or update:** see the [README](https://github.com/%s#make-a-game-in-luau-no-c), or run `nova update`.\n' \
+          printf '\n**Install or update:** see the [README](https://github.com/%s#make-a-game-in-luau-no-c), or run `nether update`.\n' \
             "$GITHUB_REPOSITORY" >> notes.md
           cat notes.md
 
@@ -154,5 +154,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # the install scripts ride along: releases/latest/download/install.sh is always the newest
-          gh release create "$GITHUB_REF_NAME" release/NOVA-*.zip release/SHA256SUMS install/install.sh install/install.ps1 \
-            --repo "$GITHUB_REPOSITORY" --title "NOVA $GITHUB_REF_NAME" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" release/NETHER-*.zip release/SHA256SUMS install/install.sh install/install.ps1 \
+            --repo "$GITHUB_REPOSITORY" --title "NETHER $GITHUB_REF_NAME" --notes-file notes.md

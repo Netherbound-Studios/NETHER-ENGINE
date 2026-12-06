@@ -1,21 +1,21 @@
-# NOVA installer for Windows (PowerShell 5.1+).
+# NETHER installer for Windows (PowerShell 5.1+).
 #
-#   irm https://github.com/Netherbound-Studios/NOVA-ENGINE/releases/latest/download/install.ps1 | iex
+#   irm https://github.com/Netherbound-Studios/NETHER-ENGINE/releases/latest/download/install.ps1 | iex
 #
-# Piped through iex it takes options from the environment: $env:NOVA_VERSION
-# (a release, default the latest) and $env:NOVA_HOME (default %LOCALAPPDATA%\nova).
+# Piped through iex it takes options from the environment: $env:NETHER_VERSION
+# (a release, default the latest) and $env:NETHER_HOME (default %LOCALAPPDATA%\nether).
 # Saved to a file it also takes parameters:
-#   .\install.ps1 [-Version X.Y.Z] [-From NOVA-X.Y.Z-windows-x64.zip] [-NoModifyPath] [-Uninstall]
+#   .\install.ps1 [-Version X.Y.Z] [-From NETHER-X.Y.Z-windows-x64.zip] [-NoModifyPath] [-Uninstall]
 #
-# Layout (NOVA_HOME):
-#   versions\<version>\   the runtime: nova.exe, nova_player.exe, docs, examples
-#   bin\nova.cmd          runs the installed version; bin\ goes on the user PATH
+# Layout (NETHER_HOME):
+#   versions\<version>\   the runtime: nether.exe, nether_player.exe, docs, examples
+#   bin\nether.cmd          runs the installed version; bin\ goes on the user PATH
 #
-# Downloads are checked against the release's SHA256SUMS. `nova update` runs the
+# Downloads are checked against the release's SHA256SUMS. `nether update` runs the
 # latest copy of this script again.
 
 param(
-    [string]$Version = $env:NOVA_VERSION,
+    [string]$Version = $env:NETHER_VERSION,
     [string]$From = "",
     [switch]$NoModifyPath,
     [switch]$Uninstall
@@ -25,14 +25,14 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'  # Invoke-WebRequest's progress bar makes downloads very slow on 5.1
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Repo = if ($env:NOVA_REPO) { $env:NOVA_REPO } else { 'Netherbound-Studios/NOVA-ENGINE' }
-$NovaHome = if ($env:NOVA_HOME) { $env:NOVA_HOME } else { Join-Path $env:LOCALAPPDATA 'nova' }
-$BinDir = Join-Path $NovaHome 'bin'
+$Repo = if ($env:NETHER_REPO) { $env:NETHER_REPO } else { 'Netherbound-Studios/NETHER-ENGINE' }
+$NetherHome = if ($env:NETHER_HOME) { $env:NETHER_HOME } else { Join-Path $env:LOCALAPPDATA 'nether' }
+$BinDir = Join-Path $NetherHome 'bin'
 $Platform = 'windows-x64'
 if ($Version) { $Version = $Version.TrimStart('v') }
 
 # throw, not exit: under `irm | iex` exit would close the user's PowerShell window
-function Fail([string]$Message) { throw "nova install: error: $Message" }
+function Fail([string]$Message) { throw "nether install: error: $Message" }
 
 function Get-UserPath { [Environment]::GetEnvironmentVariable('Path', 'User') }
 
@@ -43,18 +43,18 @@ function Set-UserPathEntry([bool]$Present) {
 }
 
 if ($Uninstall) {
-    if (Test-Path $NovaHome) {
-        Remove-Item -Recurse -Force $NovaHome
-        Write-Host "Removed $NovaHome"
+    if (Test-Path $NetherHome) {
+        Remove-Item -Recurse -Force $NetherHome
+        Write-Host "Removed $NetherHome"
     } else {
-        Write-Host "Nothing installed in $NovaHome"
+        Write-Host "Nothing installed in $NetherHome"
     }
     Set-UserPathEntry $false
     Write-Host "Removed $BinDir from your PATH"
     return
 }
 
-$Temp = Join-Path ([IO.Path]::GetTempPath()) ("nova-install-" + [Guid]::NewGuid())
+$Temp = Join-Path ([IO.Path]::GetTempPath()) ("nether-install-" + [Guid]::NewGuid())
 New-Item -ItemType Directory -Path $Temp | Out-Null
 try {
     if ($From) {
@@ -62,7 +62,7 @@ try {
         $Zip = (Resolve-Path $From).Path
         $ZipName = Split-Path $Zip -Leaf
         if (-not $Version) {
-            if ($ZipName -match '^NOVA-([0-9][0-9.]*)-.*\.zip$') { $Version = $Matches[1] }
+            if ($ZipName -match '^NETHER-([0-9][0-9.]*)-.*\.zip$') { $Version = $Matches[1] }
             else { Fail "can't tell the version from '$ZipName'; add -Version" }
         }
     } else {
@@ -70,19 +70,19 @@ try {
             try {
                 $release = Invoke-RestMethod -UseBasicParsing "https://api.github.com/repos/$Repo/releases/latest"
             } catch {
-                Fail "no NOVA release found at https://github.com/$Repo/releases ($($_.Exception.Message))"
+                Fail "no NETHER release found at https://github.com/$Repo/releases ($($_.Exception.Message))"
             }
             $Version = $release.tag_name.TrimStart('v')
         }
-        $ZipName = "NOVA-$Version-$Platform.zip"
+        $ZipName = "NETHER-$Version-$Platform.zip"
         $Base = "https://github.com/$Repo/releases/download/v$Version"
         $Zip = Join-Path $Temp $ZipName
-        Write-Host "Downloading NOVA $Version ($Platform)..."
+        Write-Host "Downloading NETHER $Version ($Platform)..."
         try {
             Invoke-WebRequest -UseBasicParsing "$Base/$ZipName" -OutFile $Zip
             Invoke-WebRequest -UseBasicParsing "$Base/SHA256SUMS" -OutFile (Join-Path $Temp 'SHA256SUMS')
         } catch {
-            Fail "cannot download NOVA $Version for $Platform ($($_.Exception.Message))"
+            Fail "cannot download NETHER $Version for $Platform ($($_.Exception.Message))"
         }
         $expected = $null
         foreach ($line in Get-Content (Join-Path $Temp 'SHA256SUMS')) {
@@ -98,20 +98,20 @@ try {
     $Unpacked = Join-Path $Temp 'unpacked'
     Expand-Archive -Path $Zip -DestinationPath $Unpacked -Force
     $Source = Get-ChildItem $Unpacked -Directory | Select-Object -First 1
-    if (-not $Source -or -not (Test-Path (Join-Path $Source.FullName 'nova.exe'))) {
-        Fail "$ZipName doesn't contain a NOVA runtime for Windows"
+    if (-not $Source -or -not (Test-Path (Join-Path $Source.FullName 'nether.exe'))) {
+        Fail "$ZipName doesn't contain a NETHER runtime for Windows"
     }
-    $Versions = Join-Path $NovaHome 'versions'
+    $Versions = Join-Path $NetherHome 'versions'
     $Dest = Join-Path $Versions $Version
     New-Item -ItemType Directory -Force -Path $Versions, $BinDir | Out-Null
     if (Test-Path $Dest) { Remove-Item -Recurse -Force $Dest }
     Move-Item $Source.FullName $Dest
-    Set-Content -Path (Join-Path $Dest '.nova-install') -Value $NovaHome -Encoding ASCII  # for `nova update`
+    Set-Content -Path (Join-Path $Dest '.nether-install') -Value $NetherHome -Encoding ASCII  # for `nether update`
 
-    # bin\nova.cmd -> this version (a .cmd, so no admin rights or symlinks needed)
-    Set-Content -Path (Join-Path $BinDir 'nova.cmd') -Encoding ASCII -Value "@`"%~dp0..\versions\$Version\nova.exe`" %*"
+    # bin\nether.cmd -> this version (a .cmd, so no admin rights or symlinks needed)
+    Set-Content -Path (Join-Path $BinDir 'nether.cmd') -Encoding ASCII -Value "@`"%~dp0..\versions\$Version\nether.exe`" %*"
 
-    # older versions; one still running (e.g. the nova.exe doing `nova update`) stays until next time
+    # older versions; one still running (e.g. the nether.exe doing `nether update`) stays until next time
     Get-ChildItem $Versions -Directory | Where-Object { $_.Name -ne $Version } | ForEach-Object {
         Remove-Item -Recurse -Force $_.FullName -ErrorAction SilentlyContinue
     }
@@ -119,7 +119,7 @@ try {
     Remove-Item -Recurse -Force $Temp -ErrorAction SilentlyContinue
 }
 
-Write-Host "Installed NOVA $Version in $NovaHome"
+Write-Host "Installed NETHER $Version in $NetherHome"
 $onPath = ((Get-UserPath) -split ';') -contains $BinDir
 if (-not $NoModifyPath -and -not $onPath) {
     Set-UserPathEntry $true
@@ -129,5 +129,5 @@ if (-not (($env:Path -split ';') -contains $BinDir)) { $env:Path = "$BinDir;$env
 
 Write-Host ""
 Write-Host "Open a new terminal, then:"
-Write-Host "  nova new mygame; nova mygame"
-Write-Host "Docs: $Dest\README.md and $Dest\docs\lua-api.md. Update later with: nova update"
+Write-Host "  nether new mygame; nether mygame"
+Write-Host "Docs: $Dest\README.md and $Dest\docs\lua-api.md. Update later with: nether update"

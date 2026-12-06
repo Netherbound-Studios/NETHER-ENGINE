@@ -1,10 +1,10 @@
-// exe_resources.h on Windows: the platform file of `nova package` (raw Win32 is
+// exe_resources.h on Windows: the platform file of `nether package` (raw Win32 is
 // allowed here only). Replaces RT_GROUP_ICON/RT_ICON and RT_VERSION in the
 // copied player exe with UpdateResource, like rc.exe would have written them.
 
 #include "exe_resources.h"
 
-#include "nova/core/array.h"
+#include "nether/core/array.h"
 
 #include <SDL3/SDL_stdinc.h>
 
@@ -12,7 +12,7 @@
 #define NOMINMAX
 #include <windows.h>
 
-using namespace nova;
+using namespace nether;
 
 namespace {
 

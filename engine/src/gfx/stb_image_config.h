@@ -1,7 +1,7 @@
 #pragma once
 
 // stb_image configured for the engine: memory decoding only (files go through
-// nova::fs) and allocations routed through SDL.
+// nether::fs) and allocations routed through SDL.
 
 #include <SDL3/SDL_assert.h>
 #include <SDL3/SDL_stdinc.h>

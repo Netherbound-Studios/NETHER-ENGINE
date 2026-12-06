@@ -1,14 +1,14 @@
-// 2D shader effects (effect.h): wraps the game's effect() function in NOVA's
+// 2D shader effects (effect.h): wraps the game's effect() function in NETHER's
 // fragment shader and compiles it for the device's backend.
 
 #include "effect_internal.h"
 
-#include "nova/core/array.h"
-#include "nova/core/log.h"
-#include "nova/gfx/effect.h"
-#include "nova/gfx/shader.h"
+#include "nether/core/array.h"
+#include "nether/core/log.h"
+#include "nether/gfx/effect.h"
+#include "nether/gfx/shader.h"
 
-namespace nova::gfx {
+namespace nether::gfx {
 namespace {
 
 // Handle layout like textures: low 16 bits = slot index + 1, high 16 = generation.
@@ -26,34 +26,34 @@ struct State {
 };
 State g;
 
-// Everything around the game's code. NOVA_LOC is the SPIR-V input location
+// Everything around the game's code. NETHER_LOC is the SPIR-V input location
 // (fxc rejects [[vk::...]] attributes). The cbuffer layout matches EffectUniforms.
 constexpr const char* kPrelude = R"HLSL(
-#if NOVA_SPIRV
-#define NOVA_LOC(n) [[vk::location(n)]]
+#if NETHER_SPIRV
+#define NETHER_LOC(n) [[vk::location(n)]]
 #else
-#define NOVA_LOC(n)
+#define NETHER_LOC(n)
 #endif
-Texture2D<float4> nova_texture : register(t0, space2);
-SamplerState      nova_sampler : register(s0, space2);
-cbuffer NovaEffect : register(b0, space3) {
+Texture2D<float4> nether_texture : register(t0, space2);
+SamplerState      nether_sampler : register(s0, space2);
+cbuffer NetherEffect : register(b0, space3) {
     float4 params[4];
     float  time;
-    float3 nova_pad0;
+    float3 nether_pad0;
     float2 resolution;
-    float2 nova_pad1;
+    float2 nether_pad1;
 };
-float4 tex(float2 uv) { return nova_texture.Sample(nova_sampler, uv); }
+float4 tex(float2 uv) { return nether_texture.Sample(nether_sampler, uv); }
 #line 1
 )HLSL";
 
 constexpr const char* kEpilogue = R"HLSL(
-struct NovaFragmentInput {
-    NOVA_LOC(0) float2 uv    : TEXCOORD0;
-    NOVA_LOC(1) float4 color : TEXCOORD1;
+struct NetherFragmentInput {
+    NETHER_LOC(0) float2 uv    : TEXCOORD0;
+    NETHER_LOC(1) float4 color : TEXCOORD1;
     float4 position          : SV_Position;
 };
-float4 main(NovaFragmentInput i) : SV_Target0 {
+float4 main(NetherFragmentInput i) : SV_Target0 {
     return effect(i.uv, i.color, i.position.xy);
 }
 )HLSL";
@@ -140,7 +140,7 @@ SDL_GPUShader* create(SDL_GPUShaderFormat format, SDL_GPUShaderStage stage, cons
     info.num_samplers            = samplers;
     info.num_uniform_buffers     = uniforms;
     SDL_GPUShader* shader        = SDL_CreateGPUShader(device(), &info);
-    if (!shader) NOVA_ERROR("SDL_CreateGPUShader (effect) failed: %s", SDL_GetError());
+    if (!shader) NETHER_ERROR("SDL_CreateGPUShader (effect) failed: %s", SDL_GetError());
     return shader;
 }
 
@@ -182,11 +182,11 @@ Effect create_effect(const char* source, usize size, const char* name, char* err
             g.dxbc_vs_tried = true;
             char      vs_error[512];
             Array<u8> vs_code;
-            if (detail::compile_dxbc(kSpriteVertexDxbc, SDL_strlen(kSpriteVertexDxbc), "nova_sprite_vs", "vs_5_1", vs_code, vs_error,
+            if (detail::compile_dxbc(kSpriteVertexDxbc, SDL_strlen(kSpriteVertexDxbc), "nether_sprite_vs", "vs_5_1", vs_code, vs_error,
                                      sizeof(vs_error))) {
                 g.dxbc_vs = create(SDL_GPU_SHADERFORMAT_DXBC, SDL_GPU_SHADERSTAGE_VERTEX, vs_code, 0, 1);
             } else {
-                NOVA_ERROR("effects: sprite vertex shader: %s", vs_error);
+                NETHER_ERROR("effects: sprite vertex shader: %s", vs_error);
             }
         }
         if (!g.dxbc_vs) {
@@ -275,4 +275,4 @@ void effects_shutdown() {
 }
 
 }  // namespace detail
-}  // namespace nova::gfx
+}  // namespace nether::gfx

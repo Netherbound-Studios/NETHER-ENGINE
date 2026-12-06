@@ -1,36 +1,36 @@
-// nova: the generic runtime for games written entirely in Lua (Luau).
+// nether: the generic runtime for games written entirely in Lua (Luau).
 //
-//   nova.exe <game folder> [--frames N]
-//   nova.exe new | package | --help     (tools.cpp; nova.exe only, not nova_player)
+//   nether.exe <game folder> [--frames N]
+//   nether.exe new | package | --help     (tools.cpp; nether.exe only, not nether_player)
 //
 // A game folder contains main.luau (required) and conf.luau (optional window
 // settings), plus any assets. Without a folder argument, the runtime looks for
 // a "game" folder next to the executable, then for "assets".
 //
-// nova.update(dt) runs once per frame; nova.tick() at a fixed rate (conf tick_rate,
-// default 60/s) for deterministic gameplay; nova.draw() renders.
+// nether.update(dt) runs once per frame; nether.tick() at a fixed rate (conf tick_rate,
+// default 60/s) for deterministic gameplay; nether.draw() renders.
 //
-// Native extensions listed in nova_add_lua_game(... EXTENSIONS ...) start before
-// the scripts and appear to them as nova.ext.<name> (see nova/lua/extension.h).
+// Native extensions listed in nether_add_lua_game(... EXTENSIONS ...) start before
+// the scripts and appear to them as nether.ext.<name> (see nether/lua/extension.h).
 //
 // Dev conveniences: F5 reloads all scripts; a script error shows an error
 // screen instead of closing the game. With --frames N, the runtime quits after
 // N frames and exits with a failure code if a script error happened (for CI).
 
-#include "nova/lua/extension.h"
-#include "nova/lua/lua.h"
-#include "nova/nova.h"
+#include "nether/lua/extension.h"
+#include "nether/lua/lua.h"
+#include "nether/nether.h"
 
 #include <SDL3/SDL_filesystem.h>
 
-#if NOVA_RUNTIME_TOOLS  // nova.exe only: nova new / package / --help (tools.cpp)
+#if NETHER_RUNTIME_TOOLS  // nether.exe only: nether new / package / --help (tools.cpp)
 #include "tools.h"
 #endif
 
-using namespace nova;
+using namespace nether;
 
-// Generated per game by nova_link_extensions(): registers its native extensions.
-void nova_register_extensions();
+// Generated per game by nether_link_extensions(): registers its native extensions.
+void nether_register_extensions();
 
 namespace {
 
@@ -53,13 +53,13 @@ void stop_scripts() {
     lua::shutdown();
 }
 
-// conf.luau's icon (a PNG) on the window; `nova package` also makes it the exe's icon.
+// conf.luau's icon (a PNG) on the window; `nether package` also makes it the exe's icon.
 void apply_window_icon() {
     if (!g_rt.config.icon[0]) return;
     Array<u8> file, rgba;
     u32       w = 0, h = 0;
     if (!fs::read_asset(g_rt.config.icon, file) || !gfx::decode_image(file.data(), file.size(), rgba, w, h)) {
-        NOVA_WARN("conf.luau: cannot load icon '%s'", g_rt.config.icon);
+        NETHER_WARN("conf.luau: cannot load icon '%s'", g_rt.config.icon);
         return;
     }
     set_window_icon(rgba.data(), w, h);
@@ -70,14 +70,14 @@ bool on_init(void*) {
         set_window_min_size(g_rt.config.min_width, g_rt.config.min_height);
     }
     apply_window_icon();
-    lua::extensions_init();  // before the scripts, so nova.ext is filled in
+    lua::extensions_init();  // before the scripts, so nether.ext is filled in
     start_scripts();         // errors show on the error screen
     return true;
 }
 
 void on_update(void*, f32 dt) {
     if (input::key_pressed(input::Key::F5)) {
-        NOVA_INFO("reloading scripts");
+        NETHER_INFO("reloading scripts");
         stop_scripts();
         lua::clear_error();
         start_scripts();
@@ -85,12 +85,12 @@ void on_update(void*, f32 dt) {
     lua::extensions_update(dt);
     if (!g_rt.failed && !lua::call("update", static_cast<f64>(dt))) g_rt.failed = true;
 
-    if (g_rt.frames_limit && nova::frame_index() + 1 >= g_rt.frames_limit) {
+    if (g_rt.frames_limit && nether::frame_index() + 1 >= g_rt.frames_limit) {
         request_quit(g_rt.failed);
     }
 }
 
-// Fixed-rate simulation step: nova.tick() runs config.tick_rate times per
+// Fixed-rate simulation step: nether.tick() runs config.tick_rate times per
 // second (60 by default) whatever the display refresh rate.
 void on_tick(void*) {
     if (!g_rt.failed && lua::has_callback("tick") && !lua::call("tick")) g_rt.failed = true;
@@ -135,7 +135,7 @@ bool choose_game_folder(const char* arg) {
         SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%s%s", arg, sep ? "" : "/");
         SDL_snprintf(candidate, sizeof(candidate), "%smain.luau", g_rt.root);
         if (!file_exists(candidate)) {
-            NOVA_ERROR("no main.luau in '%s'. Usage: nova <game folder> [--frames N]; nova --help for more", g_rt.root);
+            NETHER_ERROR("no main.luau in '%s'. Usage: nether <game folder> [--frames N]; nether --help for more", g_rt.root);
             return false;
         }
         fs::unmount_all();  // an explicit folder replaces any data.pak/mods next to the exe
@@ -148,7 +148,7 @@ bool choose_game_folder(const char* arg) {
     SDL_snprintf(g_rt.root, sizeof(g_rt.root), "%sgame/", SDL_GetBasePath());
     SDL_snprintf(candidate, sizeof(candidate), "%smain.luau", g_rt.root);
     if (!file_exists(candidate)) {
-        NOVA_ERROR("no game found (data.pak, assets/ or game/). Usage: nova <game folder> [--frames N]; nova --help for more");
+        NETHER_ERROR("no game found (data.pak, assets/ or game/). Usage: nether <game folder> [--frames N]; nether --help for more");
         return false;
     }
     fs::set_asset_root(g_rt.root);
@@ -157,8 +157,8 @@ bool choose_game_folder(const char* arg) {
 
 }  // namespace
 
-AppConfig nova_main(int argc, char** argv) {
-#if NOVA_RUNTIME_TOOLS
+AppConfig nether_main(int argc, char** argv) {
+#if NETHER_RUNTIME_TOOLS
     const int tool_result = run_tool(argc, argv);
     if (tool_result >= 0) {
         AppConfig cfg;
@@ -175,7 +175,7 @@ AppConfig nova_main(int argc, char** argv) {
         }
     }
 
-    nova_register_extensions();
+    nether_register_extensions();
 
     AppConfig cfg;
     if (!choose_game_folder(folder)) {

@@ -1,8 +1,8 @@
-// nova_luau_check: type-checks a NOVA Lua game against the API definitions
-// (engine/lua/types/nova.d.luau), the way an editor's Luau Language Server does.
-// The engine's tests use it to keep nova.d.luau valid and usable.
+// nether_luau_check: type-checks a NETHER Lua game against the API definitions
+// (engine/lua/types/nether.d.luau), the way an editor's Luau Language Server does.
+// The engine's tests use it to keep nether.d.luau valid and usable.
 //
-//   nova_luau_check --definitions <nova.d.luau> [--strict] [--solver=old|new] <game folder> [file...]
+//   nether_luau_check --definitions <nether.d.luau> [--strict] [--solver=old|new] <game folder> [file...]
 //
 // Exit code 1 on invalid definitions, syntax errors or type errors.
 
@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
         else files.push_back(argv[i]);
     }
     if (bad || !definitions || !folder) {
-        fprintf(stderr, "usage: nova_luau_check --definitions <nova.d.luau> [--strict] [--solver=old|new] <game folder> [file...]\n");
+        fprintf(stderr, "usage: nether_luau_check --definitions <nether.d.luau> [--strict] [--solver=old|new] <game folder> [file...]\n");
         return 2;
     }
     std::ifstream in(definitions, std::ios::binary);
@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
     std::stringstream ss;
     ss << in.rdbuf();
     const std::string defs = ss.str();
-    const int errors = nova_luau_check(defs.data(), defs.size(), definitions, folder, files.data(), static_cast<int>(files.size()),
+    const int errors = nether_luau_check(defs.data(), defs.size(), definitions, folder, files.data(), static_cast<int>(files.size()),
                                        strict, old_solver);
     return errors == 0 ? 0 : 1;
 }

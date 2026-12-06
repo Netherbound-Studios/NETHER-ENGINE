@@ -1,15 +1,15 @@
-#include "nova/core/save.h"
+#include "nether/core/save.h"
 
-#include "nova/core/log.h"
+#include "nether/core/log.h"
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_storage.h>
 #include <SDL3/SDL_timer.h>
 
-namespace nova::save {
+namespace nether::save {
 namespace {
 
-char g_org[128]      = "NOVA";
+char g_org[128]      = "NETHER";
 char g_identity[128] = "game";
 char g_folder[1024]  = {};
 
@@ -17,12 +17,12 @@ char g_folder[1024]  = {};
 SDL_Storage* open_storage() {
     SDL_Storage* s = SDL_OpenUserStorage(g_org, g_identity, 0);
     if (!s) {
-        NOVA_ERROR("save: cannot open user storage: %s", SDL_GetError());
+        NETHER_ERROR("save: cannot open user storage: %s", SDL_GetError());
         return nullptr;
     }
     for (int i = 0; i < 5000 && !SDL_StorageReady(s); ++i) SDL_Delay(1);
     if (!SDL_StorageReady(s)) {
-        NOVA_ERROR("save: user storage not ready");
+        NETHER_ERROR("save: user storage not ready");
         SDL_CloseStorage(s);
         return nullptr;
     }
@@ -56,14 +56,14 @@ void set_identity(const char* organization, const char* identity) {
 
 bool write(const char* name, const void* data, usize size) {
     if (!valid_name(name) || (!data && size > 0)) {
-        NOVA_ERROR("save::write: invalid name or data");
+        NETHER_ERROR("save::write: invalid name or data");
         return false;
     }
     SDL_Storage* s = open_storage();
     if (!s) return false;
     make_parents(s, name);
     const bool ok = SDL_WriteStorageFile(s, name, data, size);
-    if (!ok) NOVA_ERROR("save::write '%s': %s", name, SDL_GetError());
+    if (!ok) NETHER_ERROR("save::write '%s': %s", name, SDL_GetError());
     SDL_CloseStorage(s);  // commits
     return ok;
 }
@@ -79,7 +79,7 @@ bool read(const char* name, Array<u8>& out) {
         out.resize(static_cast<u32>(size));
         ok = size == 0 || SDL_ReadStorageFile(s, name, out.data(), size);
         if (!ok) {
-            NOVA_ERROR("save::read '%s': %s", name, SDL_GetError());
+            NETHER_ERROR("save::read '%s': %s", name, SDL_GetError());
             out.clear();
         }
     }
@@ -117,4 +117,4 @@ const char* folder() {
     return g_folder;
 }
 
-}  // namespace nova::save
+}  // namespace nether::save

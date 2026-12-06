@@ -1,12 +1,12 @@
 #pragma once
 
-// Command-line tools of the nova dev runtime (nova.exe; not in shipped games):
+// Command-line tools of the nether dev runtime (nether.exe; not in shipped games):
 //
-//   nova new <folder>                      a starter game: conf.luau + main.luau
-//   nova package <folder> [--name <name>] [--out <dir>] [--exclude <suffix>]...
+//   nether new <folder>                      a starter game: conf.luau + main.luau
+//   nether package <folder> [--name <name>] [--out <dir>] [--exclude <suffix>]...
 //                                          a folder ready to ship: <name>.exe, data.pak,
 //                                          THIRD_PARTY_NOTICES.txt
-//   nova help | --help, nova --version
+//   nether help | --help, nether --version
 
 // Returns -1 when argv is not a tool command (then the runtime runs a game),
 // otherwise the process exit code.

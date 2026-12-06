@@ -1,13 +1,13 @@
 #include "input_internal.h"
 
-#include "nova/app.h"
-#include "nova/core/log.h"
+#include "nether/app.h"
+#include "nether/core/log.h"
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_keyboard.h>
 
-namespace nova::input {
+namespace nether::input {
 namespace {
 
 constexpr f32 kTriggerDeadzone = 0.05f;
@@ -189,21 +189,21 @@ void open_gamepad(SDL_JoystickID id) {
         p        = {};
         p.handle = SDL_OpenGamepad(id);
         if (!p.handle) {
-            NOVA_WARN("failed to open gamepad: %s", SDL_GetError());
+            NETHER_WARN("failed to open gamepad: %s", SDL_GetError());
             return;
         }
         p.id = id;
-        NOVA_INFO("gamepad %d connected: %s", i, SDL_GetGamepadName(p.handle));
+        NETHER_INFO("gamepad %d connected: %s", i, SDL_GetGamepadName(p.handle));
         return;
     }
-    NOVA_WARN("gamepad ignored: all %d slots are in use", kMaxGamepads);
+    NETHER_WARN("gamepad ignored: all %d slots are in use", kMaxGamepads);
 }
 
 void close_gamepad(SDL_JoystickID id) {
     for (i32 i = 0; i < kMaxGamepads; ++i) {
         Pad& p = g.pads[i];
         if (p.handle && p.id == id) {
-            NOVA_INFO("gamepad %d disconnected", i);
+            NETHER_INFO("gamepad %d disconnected", i);
             SDL_CloseGamepad(p.handle);
             p = {};
             return;
@@ -264,7 +264,7 @@ bool add_binding(Action action, const Binding& binding) {
         }
     }
     if (def->binding_count >= kMaxBindings) {
-        NOVA_WARN("action '%s' already has %d bindings", def->name, kMaxBindings);
+        NETHER_WARN("action '%s' already has %d bindings", def->name, kMaxBindings);
         return false;
     }
     def->bindings[def->binding_count++] = binding;
@@ -331,13 +331,13 @@ bool key_repeated(Key key) { return g.keys.is_repeated(static_cast<usize>(key));
 void start_text_input() {
     if (g_text_active) return;
     g_text_active = true;
-    if (SDL_Window* w = nova::window()) SDL_StartTextInput(w);
+    if (SDL_Window* w = nether::window()) SDL_StartTextInput(w);
 }
 
 void stop_text_input() {
     if (!g_text_active) return;
     g_text_active = false;
-    if (SDL_Window* w = nova::window()) SDL_StopTextInput(w);
+    if (SDL_Window* w = nether::window()) SDL_StopTextInput(w);
     g_text_frame.clear();
     g_text_tick.clear();
 }
@@ -438,16 +438,16 @@ Action find_action(const char* name) {
 
 Action action(const char* name) {
     if (!name || !*name) {
-        NOVA_WARN("input::action: empty name");
+        NETHER_WARN("input::action: empty name");
         return kInvalidAction;
     }
     if (const Action existing = find_action(name)) return existing;
     if (SDL_strlen(name) >= static_cast<usize>(kMaxActionNameBytes)) {
-        NOVA_WARN("input::action: name '%s' is longer than %d bytes", name, kMaxActionNameBytes - 1);
+        NETHER_WARN("input::action: name '%s' is longer than %d bytes", name, kMaxActionNameBytes - 1);
         return kInvalidAction;
     }
     if (g_action_count >= kMaxActions) {
-        NOVA_WARN("input::action: limit of %d actions reached", kMaxActions);
+        NETHER_WARN("input::action: limit of %d actions reached", kMaxActions);
         return kInvalidAction;
     }
     ActionDef& def = g_actions[g_action_count++];
@@ -621,4 +621,4 @@ void shutdown() {
 }
 
 }  // namespace detail
-}  // namespace nova::input
+}  // namespace nether::input

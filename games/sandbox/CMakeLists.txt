@@ -1,9 +1,9 @@
-nova_add_game(sandbox
+nether_add_game(sandbox
     SOURCES
         main.cpp
     ASSETS
         assets
-    PRODUCT "NOVA Sandbox"
+    PRODUCT "NETHER Sandbox"
     VERSION 0.1.0
 )
-nova_package(sandbox)
+nether_package(sandbox)

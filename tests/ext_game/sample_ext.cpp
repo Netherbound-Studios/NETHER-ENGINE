@@ -1,6 +1,6 @@
 // A sample extension for the ext_game test: counts frames natively and adds numbers.
 
-#include "nova/lua/extension.h"
+#include "nether/lua/extension.h"
 
 namespace {
 
@@ -16,7 +16,7 @@ int l_add(lua_State* L) {
     return 1;
 }
 
-const nova::lua::ExtFunction kFunctions[] = {
+const nether::lua::ExtFunction kFunctions[] = {
     {"updates", l_updates},
     {"add", l_add},
     {nullptr, nullptr},
@@ -24,10 +24,10 @@ const nova::lua::ExtFunction kFunctions[] = {
 
 }  // namespace
 
-NOVA_EXTENSION(sample) {
-    nova::lua::Extension ext;
+NETHER_EXTENSION(sample) {
+    nether::lua::Extension ext;
     ext.functions = kFunctions;
-    ext.update    = [](nova::f32) { ++g_updates; };
+    ext.update    = [](nether::f32) { ++g_updates; };
     ext.open      = [](lua_State* L) {
         lua_pushstring(L, "sample");
         lua_setfield(L, -2, "NAME");

@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in NOVA doesn't work as documented
+description: Something in NETHER doesn't work as documented
 labels: [bug]
 body:
   - type: textarea
@@ -15,16 +15,16 @@ body:
       label: How to reproduce
       description: The smallest script, game folder or steps that show it.
       placeholder: |
-        1. nova new test
+        1. nether new test
         2. add ... to main.luau
-        3. nova test
+        3. nether test
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: NOVA version
-      description: Output of `nova --version`, or the commit if you build from source.
+      label: NETHER version
+      description: Output of `nether --version`, or the commit if you build from source.
     validations:
       required: true
   - type: dropdown
@@ -37,11 +37,11 @@ body:
   - type: dropdown
     id: usage
     attributes:
-      label: How you use NOVA
-      options: [Pure Luau (the nova runtime), C++ + Luau (extensions), Pure C++]
+      label: How you use NETHER
+      options: [Pure Luau (the nether runtime), C++ + Luau (extensions), Pure C++]
   - type: textarea
     id: log
     attributes:
       label: Log output
-      description: The terminal output of `nova <game>` (or a Debug build), if any.
+      description: The terminal output of `nether <game>` (or a Debug build), if any.
       render: text

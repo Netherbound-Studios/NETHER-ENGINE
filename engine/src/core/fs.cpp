@@ -1,13 +1,13 @@
-#include "nova/core/fs.h"
+#include "nether/core/fs.h"
 
 #include "fs_internal.h"
-#include "nova/core/log.h"
+#include "nether/core/log.h"
 #include "pak_format.h"
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 
-namespace nova::fs {
+namespace nether::fs {
 namespace {
 
 constexpr usize kMaxPath = 1024;
@@ -77,7 +77,7 @@ bool pak_read(const Mount& m, const pak::PakEntry& e, Array<u8>& out) {
     out.clear();
     SDL_IOStream* io = SDL_IOFromFile(m.path, "rb");
     if (!io) {
-        NOVA_ERROR("cannot open pak '%s': %s", m.path, SDL_GetError());
+        NETHER_ERROR("cannot open pak '%s': %s", m.path, SDL_GetError());
         return false;
     }
     out.resize(static_cast<u32>(e.size));
@@ -85,7 +85,7 @@ bool pak_read(const Mount& m, const pak::PakEntry& e, Array<u8>& out) {
     ok      = ok && (e.size == 0 || SDL_ReadIO(io, out.data(), static_cast<usize>(e.size)) == e.size);
     SDL_CloseIO(io);
     if (!ok) {
-        NOVA_ERROR("short read in pak '%s'", m.path);
+        NETHER_ERROR("short read in pak '%s'", m.path);
         out.clear();
     }
     return ok;
@@ -93,7 +93,7 @@ bool pak_read(const Mount& m, const pak::PakEntry& e, Array<u8>& out) {
 
 Mount* new_mount() {
     if (g_mount_count >= kMaxMounts) {
-        NOVA_ERROR("fs: too many mounts (max %d)", kMaxMounts);
+        NETHER_ERROR("fs: too many mounts (max %d)", kMaxMounts);
         return nullptr;
     }
     return &g_mounts[g_mount_count];
@@ -102,7 +102,7 @@ Mount* new_mount() {
 bool load_pak_index(Mount& m, const char* path) {
     SDL_IOStream* io = SDL_IOFromFile(path, "rb");
     if (!io) {
-        NOVA_ERROR("cannot open pak '%s': %s", path, SDL_GetError());
+        NETHER_ERROR("cannot open pak '%s': %s", path, SDL_GetError());
         return false;
     }
     const Sint64   file_size = SDL_GetIOSize(io);
@@ -129,7 +129,7 @@ bool load_pak_index(Mount& m, const char* path) {
     }
     SDL_CloseIO(io);
     if (!ok) {
-        NOVA_ERROR("'%s' is not a valid pak", path);
+        NETHER_ERROR("'%s' is not a valid pak", path);
         m.entries.reset();
         m.names.reset();
     }
@@ -163,12 +163,12 @@ bool read_file(const char* path, Array<u8>& out) {
     out.clear();
     SDL_IOStream* io = SDL_IOFromFile(path, "rb");
     if (!io) {
-        NOVA_ERROR("cannot open '%s': %s", path, SDL_GetError());
+        NETHER_ERROR("cannot open '%s': %s", path, SDL_GetError());
         return false;
     }
     const Sint64 size = SDL_GetIOSize(io);
     if (size < 0 || static_cast<u64>(size) > 0xFFFFFFFFull) {
-        NOVA_ERROR("cannot size '%s': %s", path, SDL_GetError());
+        NETHER_ERROR("cannot size '%s': %s", path, SDL_GetError());
         SDL_CloseIO(io);
         return false;
     }
@@ -176,7 +176,7 @@ bool read_file(const char* path, Array<u8>& out) {
     const usize read = size > 0 ? SDL_ReadIO(io, out.data(), static_cast<usize>(size)) : 0;
     SDL_CloseIO(io);
     if (read != static_cast<usize>(size)) {
-        NOVA_ERROR("short read on '%s'", path);
+        NETHER_ERROR("short read on '%s'", path);
         out.clear();
         return false;
     }
@@ -186,7 +186,7 @@ bool read_file(const char* path, Array<u8>& out) {
 bool read_asset(const char* path, Array<u8>& out) {
     char name[kMaxPath];
     if (!normalize(path, name, sizeof(name))) {
-        NOVA_ERROR("invalid asset path '%s'", path ? path : "(null)");
+        NETHER_ERROR("invalid asset path '%s'", path ? path : "(null)");
         out.clear();
         return false;
     }
@@ -202,7 +202,7 @@ bool read_asset(const char* path, Array<u8>& out) {
     }
     SDL_snprintf(full, sizeof(full), "%s%s", asset_root(), name);
     if (g_mount_count > 0 && !file_exists(full)) {
-        NOVA_ERROR("asset '%s' not found (asset root and %d mount(s))", name, g_mount_count);
+        NETHER_ERROR("asset '%s' not found (asset root and %d mount(s))", name, g_mount_count);
         out.clear();
         return false;
     }
@@ -325,7 +325,7 @@ u32 list_assets(const char* folder, Array<char>& out) {
 bool mount_directory(const char* directory) {
     SDL_PathInfo info;
     if (!directory || !SDL_GetPathInfo(directory, &info) || info.type != SDL_PATHTYPE_DIRECTORY) {
-        NOVA_ERROR("mount: '%s' is not a directory", directory ? directory : "(null)");
+        NETHER_ERROR("mount: '%s' is not a directory", directory ? directory : "(null)");
         return false;
     }
     Mount* m = new_mount();
@@ -336,7 +336,7 @@ bool mount_directory(const char* directory) {
     m->is_pak = false;
     m->used   = true;
     ++g_mount_count;
-    NOVA_INFO("mounted directory %s", m->path);
+    NETHER_INFO("mounted directory %s", m->path);
     return true;
 }
 
@@ -348,7 +348,7 @@ bool mount_pak(const char* pak_path) {
     m->is_pak = true;
     m->used   = true;
     ++g_mount_count;
-    NOVA_INFO("mounted pak %s (%u files)", pak_path, m->entries.size());
+    NETHER_INFO("mounted pak %s (%u files)", pak_path, m->entries.size());
     return true;
 }
 
@@ -415,10 +415,10 @@ void mount_defaults() {
         SDL_snprintf(path, sizeof(path), "%smods", base);
     }
     const i32 mods = mount_mods(path);
-    if (mods > 0) NOVA_INFO("%d mod(s) mounted", mods);
+    if (mods > 0) NETHER_INFO("%d mod(s) mounted", mods);
 }
 
 void shutdown() { unmount_all(); }
 
 }  // namespace detail
-}  // namespace nova::fs
+}  // namespace nether::fs

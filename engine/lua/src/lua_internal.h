@@ -8,20 +8,20 @@
 // (luaL_check*) BEFORE creating any object with a destructor (e.g. Array), and
 // never call luaL_error or lua_call while such an object is alive.
 
-#include "nova/lua/lua.h"
+#include "nether/lua/lua.h"
 
 #include <lua.h>
 #include <lualib.h>
 
-namespace nova::lua::detail {
+namespace nether::lua::detail {
 
 // bindings
-void open_core(lua_State* L);      // nova.*, print, require
-void open_graphics(lua_State* L);  // nova.graphics
-void open_input(lua_State* L);     // nova.input
-void open_audio(lua_State* L);     // nova.audio
-void open_system(lua_State* L);    // nova.window, nova.save, nova.dev, tick queries
-void open_extensions(lua_State* L);  // nova.ext.<name> for each active extension
+void open_core(lua_State* L);      // nether.*, print, require
+void open_graphics(lua_State* L);  // nether.graphics
+void open_input(lua_State* L);     // nether.input
+void open_audio(lua_State* L);     // nether.audio
+void open_system(lua_State* L);    // nether.window, nether.save, nether.dev, tick queries
+void open_extensions(lua_State* L);  // nether.ext.<name> for each active extension
 void release_graphics();  // frees textures and fonts scripts loaded, resets state
 void release_audio();     // frees sounds scripts loaded, stops their voices
 void release_system();
@@ -52,4 +52,4 @@ gfx::Color arg_color(lua_State* L, int i, gfx::Color fallback);
 f32  field_f32(lua_State* L, int t, const char* key, f32 fallback);
 bool field_bool(lua_State* L, int t, const char* key, bool fallback);
 
-}  // namespace nova::lua::detail
+}  // namespace nether::lua::detail

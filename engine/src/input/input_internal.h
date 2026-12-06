@@ -5,11 +5,11 @@
 // Per frame: events -> handle_event(), then begin_frame() (resolves actions),
 // then game update/render, then end_frame() (clears this frame's edges).
 
-#include "nova/input/input.h"
+#include "nether/input/input.h"
 
 union SDL_Event;
 
-namespace nova::input::detail {
+namespace nether::input::detail {
 
 void handle_event(const SDL_Event& event);
 void begin_frame();
@@ -18,4 +18,4 @@ void begin_tick();  // edge queries switch to tick-latched edges
 void end_tick();    // clears them
 void shutdown();
 
-}  // namespace nova::input::detail
+}  // namespace nether::input::detail

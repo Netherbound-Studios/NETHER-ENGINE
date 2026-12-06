@@ -4,13 +4,13 @@
 #include "core/fs_internal.h"
 #include "gfx/gfx_internal.h"
 #include "input/input_internal.h"
-#include "nova/core/log.h"
-#include "nova/core/memory.h"
-#include "nova/core/save.h"
+#include "nether/core/log.h"
+#include "nether/core/memory.h"
+#include "nether/core/save.h"
 
 #include <SDL3/SDL.h>
 
-namespace nova {
+namespace nether {
 namespace {
 
 // Longest frame we simulate in one step, so a breakpoint or a window drag
@@ -29,7 +29,7 @@ struct AppState {
     f64         tick_accumulator = 0.0;
     f32         tick_alpha   = 0.0f;
     bool        game_started = false;  // config.init succeeded, so shutdown must run
-    bool        tool_run     = false;  // AppConfig::exit_code: nova_main already finished
+    bool        tool_run     = false;  // AppConfig::exit_code: nether_main already finished
 };
 
 AppState g_app;
@@ -90,12 +90,12 @@ SDL_AppResult app_init(const AppConfig& config) {
 
     SDL_SetAppMetadata(config.title, nullptr, nullptr);
     save::set_identity(config.organization, config.identity ? config.identity : config.title);
-#if NOVA_DEBUG
+#if NETHER_DEBUG
     SDL_SetLogPriorities(SDL_LOG_PRIORITY_DEBUG);
 #endif
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
-        NOVA_ERROR("SDL_Init failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_Init failed: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
 
@@ -105,7 +105,7 @@ SDL_AppResult app_init(const AppConfig& config) {
     }
     g_app.window = SDL_CreateWindow(config.title, config.width, config.height, flags);
     if (!g_app.window) {
-        NOVA_ERROR("SDL_CreateWindow failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_CreateWindow failed: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
 
@@ -118,7 +118,7 @@ SDL_AppResult app_init(const AppConfig& config) {
     g_app.last_ns  = g_app.start_ns;
 
     if (config.init && !config.init(config.user)) {
-        NOVA_ERROR("game init failed");
+        NETHER_ERROR("game init failed");
         return SDL_APP_FAILURE;
     }
     g_app.game_started = true;
@@ -203,12 +203,12 @@ void app_quit(SDL_AppResult result) {
 
     const i64 leaks = mem::live_allocations();
     if (leaks != 0) {
-        NOVA_WARN("%lld allocation(s) still live at shutdown", static_cast<long long>(leaks));
+        NETHER_WARN("%lld allocation(s) still live at shutdown", static_cast<long long>(leaks));
     }
-    if (!g_app.tool_run) NOVA_INFO("shutdown (%s) after %llu frames", result == SDL_APP_FAILURE ? "failure" : "ok",
+    if (!g_app.tool_run) NETHER_INFO("shutdown (%s) after %llu frames", result == SDL_APP_FAILURE ? "failure" : "ok",
               static_cast<unsigned long long>(g_app.frame));
     // SDL_Quit() is called by SDL after this returns.
 }
 
 }  // namespace detail
-}  // namespace nova
+}  // namespace nether

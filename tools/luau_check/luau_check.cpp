@@ -1,4 +1,4 @@
-// Implementation of luau_check.h: Luau.Analysis with nova.d.luau and the
+// Implementation of luau_check.h: Luau.Analysis with nether.d.luau and the
 // runtime's require() rules. Built with exceptions on (Luau.Analysis needs them).
 
 #include "luau_check.h"
@@ -116,7 +116,7 @@ int check(const std::string& defs, const std::string& defs_name, const std::stri
     Luau::registerBuiltinGlobals(frontend, frontend.globals);
 
     Luau::LoadDefinitionFileResult loaded =
-        frontend.loadDefinitionFile(frontend.globals, frontend.globals.globalScope, defs, "@nova", false, false);
+        frontend.loadDefinitionFile(frontend.globals, frontend.globals.globalScope, defs, "@nether", false, false);
     if (!loaded.success) {
         for (const Luau::ParseError& e : loaded.parseResult.errors) report(defs_name.c_str(), e.getLocation(), "SyntaxError", e.getMessage());
         if (loaded.module) {
@@ -165,7 +165,7 @@ int check(const std::string& defs, const std::string& defs_name, const std::stri
 
 }  // namespace
 
-int nova_luau_check(const char* definitions, size_t definitions_size, const char* definitions_name, const char* folder,
+int nether_luau_check(const char* definitions, size_t definitions_size, const char* definitions_name, const char* folder,
                     const char* const* files, int file_count, bool strict, bool old_solver) {
     try {
         std::vector<std::string> list;

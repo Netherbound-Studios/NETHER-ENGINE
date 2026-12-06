@@ -1,14 +1,14 @@
-// nova new / nova package: everything a Lua developer needs besides an editor,
+// nether new / nether package: everything a Lua developer needs besides an editor,
 // without a C++ toolchain. See tools.h.
 
 #include "tools.h"
 
-#include "nova/lua/lua.h"
-#include "nova/nova.h"
+#include "nether/lua/lua.h"
+#include "nether/nether.h"
 #include "pak_format.h"
 #include "exe_resources.h"
 #include "luau_check.h"
-#include "nova_definitions.h"  // engine/lua/types/nova.d.luau, embedded
+#include "nether_definitions.h"  // engine/lua/types/nether.d.luau, embedded
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
@@ -18,13 +18,13 @@
 
 #include <stdio.h>
 
-using namespace nova;
+using namespace nether;
 
-#ifndef NOVA_RUNTIME_VERSION
-#define NOVA_RUNTIME_VERSION "dev"
+#ifndef NETHER_RUNTIME_VERSION
+#define NETHER_RUNTIME_VERSION "dev"
 #endif
-#ifndef NOVA_REPO
-#define NOVA_REPO "Netherbound-Studios/NOVA-ENGINE"
+#ifndef NETHER_REPO
+#define NETHER_REPO "Netherbound-Studios/NETHER-ENGINE"
 #endif
 
 namespace {
@@ -36,23 +36,23 @@ constexpr const char* kExeSuffix = "";
 #endif
 
 constexpr const char* kUsage =
-    "NOVA runtime " NOVA_RUNTIME_VERSION ": make 2D games in Luau.\n"
+    "NETHER runtime " NETHER_RUNTIME_VERSION ": make 2D games in Luau.\n"
     "\n"
-    "  nova <folder> [--frames N]   run the game in <folder> (main.luau + conf.luau)\n"
+    "  nether <folder> [--frames N] run the game in <folder> (main.luau + conf.luau)\n"
     "                               F5 reloads the scripts; --frames N quits after N frames\n"
-    "  nova new <folder>            create a starter game in <folder>\n"
-    "  nova package <folder>        build a folder ready to ship, in dist/<name>/\n"
+    "  nether new <folder>          create a starter game in <folder>\n"
+    "  nether package <folder>      build a folder ready to ship, in dist/<name>/\n"
     "      --name <name>            the exe's name (default: conf.luau's title)\n"
     "      --out <dir>              where to put it (default: dist)\n"
     "      --exclude <suffix>       leave out files whose path ends with <suffix> (repeatable)\n"
-    "  nova check <folder>          type-check the scripts against the NOVA API (--strict: strict mode)\n"
-    "  nova editor <folder>         set up VS Code (Luau Language Server) for the game: autocomplete\n"
-    "                               and type checking of the nova API (nova new does this too)\n"
-    "  nova update [version]        install the latest NOVA (or that version); needs an install\n"
+    "  nether check <folder>        type-check the scripts against the NETHER API (--strict: strict mode)\n"
+    "  nether editor <folder>       set up VS Code (Luau Language Server) for the game: autocomplete\n"
+    "                               and type checking of the nether API (nether new does this too)\n"
+    "  nether update [version]      install the latest NETHER (or that version); needs an install\n"
     "                               made with the installer (see the README)\n"
-    "  nova --version               this version, and the latest release (NOVA_NO_UPDATE_CHECK=1: no check)\n"
+    "  nether --version             this version, and the latest release (NETHER_NO_UPDATE_CHECK=1: no check)\n"
     "\n"
-    "API reference: docs/lua-api.md (next to this exe in the NOVA download).\n";
+    "API reference: docs/lua-api.md (next to this exe in the NETHER download).\n";
 
 // ---- files
 
@@ -99,7 +99,7 @@ void folder_path(const char* in, char* out, usize size) {
     SDL_snprintf(out, size, "%s%s", in, sep ? "" : "/");
 }
 
-// ---- nova new
+// ---- nether new
 
 constexpr const char* kTemplateConf = R"LUAU(-- Window settings, read before the game starts.
 return {
@@ -107,25 +107,25 @@ return {
     width = 1280,
     height = 720,
     vsync = true,
-    -- tick_rate = 60,      -- nova.tick() calls per second
+    -- tick_rate = 60,      -- nether.tick() calls per second
     -- organization = "",   -- save data goes in <user data>/<organization>/<title>/
-    -- icon = "icon.png",   -- window icon; `nova package` also makes it the exe's icon
-    -- version = "1.0.0",   -- for `nova package`: the exe's version info, with:
+    -- icon = "icon.png",   -- window icon; `nether package` also makes it the exe's icon
+    -- version = "1.0.0",   -- for `nether package`: the exe's version info, with:
     -- company = "",
     -- copyright = "",
 }
 )LUAU";
 
-constexpr const char* kTemplateMain = R"LUAU(-- A starter game on the NOVA runtime. Run it with:  nova <this folder>
+constexpr const char* kTemplateMain = R"LUAU(-- A starter game on the NETHER runtime. Run it with:  nether <this folder>
 -- F5 reloads the scripts while it runs; a script error shows on screen.
--- API reference: docs/lua-api.md in the NOVA download.
+-- API reference: docs/lua-api.md in the NETHER download.
 
-local g, input = nova.graphics, nova.input
+local g, input = nether.graphics, nether.input
 
 local player = { x = 640, y = 360, size = 32, speed = 300 }
 
 -- Once, before the first frame: load assets, bind controls.
-function nova.init()
+function nether.init()
     g.set_background(0x14182aff)
     input.bind("left", "key:a", "key:left", "axis:leftx-", "pad:left")
     input.bind("right", "key:d", "key:right", "axis:leftx+", "pad:right")
@@ -135,15 +135,15 @@ function nova.init()
 end
 
 -- Gameplay: a fixed step, 60 times a second (conf.luau tick_rate) on any display.
-function nova.tick()
+function nether.tick()
     local dt = 1 / 60
     player.x += input.axis("left", "right") * player.speed * dt
     player.y += input.axis("up", "down") * player.speed * dt
-    if input.pressed("quit") then nova.quit() end
+    if input.pressed("quit") then nether.quit() end
 end
 
--- Every frame: draw. (nova.update(dt) also exists, for per-frame work that isn't gameplay.)
-function nova.draw()
+-- Every frame: draw. (nether.update(dt) also exists, for per-frame work that isn't gameplay.)
+function nether.draw()
     local half = player.size / 2
     player.x = math.clamp(player.x, half, g.width() - half)
     player.y = math.clamp(player.y, half, g.height() - half)
@@ -156,7 +156,7 @@ bool write_editor_files(const char* root);
 
 int cmd_new(int argc, char** argv) {
     if (argc != 3) {
-        fprintf(stderr, "usage: nova new <folder>\n");
+        fprintf(stderr, "usage: nether new <folder>\n");
         return 1;
     }
     char root[1024], path[1200];
@@ -192,33 +192,33 @@ int cmd_new(int argc, char** argv) {
         return 1;
     }
     write_editor_files(root);  // editor comfort: a failure is reported, not fatal
-    printf("Created %sconf.luau and %smain.luau\nRun it:   nova \"%s\"\n", root, root, argv[2]);
+    printf("Created %sconf.luau and %smain.luau\nRun it:   nether \"%s\"\n", root, root, argv[2]);
     return 0;
 }
 
-// ---- nova editor / nova check
+// ---- nether editor / nether check
 
 constexpr const char* kVsCodeSettings = R"JSON({
     "luau-lsp.platform.type": "standard",
-    "luau-lsp.types.definitionFiles": [".nova/nova.d.luau"],
+    "luau-lsp.types.definitionFiles": [".nether/nether.d.luau"],
     "luau-lsp.sourcemap.enabled": false
 }
 )JSON";
 
-// Writes <root>.nova/nova.d.luau (always: it belongs to NOVA and follows its
+// Writes <root>.nether/nether.d.luau (always: it belongs to NETHER and follows its
 // version) and .vscode/settings.json (only if missing: it's the developer's).
 bool write_editor_files(const char* root) {
     char path[1200];
-    SDL_snprintf(path, sizeof(path), "%s.nova", root);
+    SDL_snprintf(path, sizeof(path), "%s.nether", root);
     SDL_CreateDirectory(path);
-    SDL_snprintf(path, sizeof(path), "%s.nova/nova.d.luau", root);
-    if (!write_file(path, nova_definitions, nova_definitions_size)) {
+    SDL_snprintf(path, sizeof(path), "%s.nether/nether.d.luau", root);
+    if (!write_file(path, nether_definitions, nether_definitions_size)) {
         fprintf(stderr, "cannot write '%s': %s\n", path, SDL_GetError());
         return false;
     }
     SDL_snprintf(path, sizeof(path), "%s.vscode/settings.json", root);
     if (is_file(path)) {
-        printf("Kept your %s: for nova autocomplete it needs\n%s", path, kVsCodeSettings);
+        printf("Kept your %s: for nether autocomplete it needs\n%s", path, kVsCodeSettings);
         return true;
     }
     SDL_snprintf(path, sizeof(path), "%s.vscode", root);
@@ -233,7 +233,7 @@ bool write_editor_files(const char* root) {
 
 int cmd_editor(int argc, char** argv) {
     if (argc != 3) {
-        fprintf(stderr, "usage: nova editor <folder>\n");
+        fprintf(stderr, "usage: nether editor <folder>\n");
         return 1;
     }
     char root[1024];
@@ -254,12 +254,12 @@ int cmd_check(int argc, char** argv) {
         if (SDL_strcmp(argv[i], "--strict") == 0) strict = true;
         else if (argv[i][0] != '-' && !folder) folder = argv[i];
         else {
-            fprintf(stderr, "usage: nova check <folder> [--strict]\n");
+            fprintf(stderr, "usage: nether check <folder> [--strict]\n");
             return 1;
         }
     }
     if (!folder) {
-        fprintf(stderr, "usage: nova check <folder> [--strict]\n");
+        fprintf(stderr, "usage: nether check <folder> [--strict]\n");
         return 1;
     }
     char root[1024];
@@ -268,12 +268,12 @@ int cmd_check(int argc, char** argv) {
         fprintf(stderr, "no folder '%s'\n", root);
         return 1;
     }
-    const int errors = nova_luau_check(reinterpret_cast<const char*>(nova_definitions), nova_definitions_size,
-                                       "nova.d.luau", root, nullptr, 0, strict, false);
+    const int errors = nether_luau_check(reinterpret_cast<const char*>(nether_definitions), nether_definitions_size,
+                                       "nether.d.luau", root, nullptr, 0, strict, false);
     return errors == 0 ? 0 : 1;
 }
 
-// ---- nova package
+// ---- nether package
 
 struct Scan {
     const char* root;  // ends with a slash
@@ -447,7 +447,7 @@ void make_bundle_id(const char* organization, const char* identity, char* out, u
         }
     };
     append("com.", true);
-    append(organization[0] ? organization : "nova", false);
+    append(organization[0] ? organization : "nether", false);
     if (n + 1 < size) out[n++] = '.';
     append(identity[0] ? identity : "game", false);
     out[n] = '\0';
@@ -477,7 +477,7 @@ int cmd_package(int argc, char** argv) {
         }
     }
     if (!folder) {
-        fprintf(stderr, "usage: nova package <folder> [--name <name>] [--out <dir>] [--exclude <suffix>]...\n");
+        fprintf(stderr, "usage: nether package <folder> [--name <name>] [--out <dir>] [--exclude <suffix>]...\n");
         return 1;
     }
 
@@ -547,11 +547,11 @@ int cmd_package(int argc, char** argv) {
     SDL_snprintf(path, sizeof(path), "%sdata.pak", data_dir);
     if (!write_pak(scan, path, scripts)) return 1;
 
-    // the game's exe: the windowed player that ships next to nova.exe
+    // the game's exe: the windowed player that ships next to nether.exe
     char player[1200];
-    SDL_snprintf(player, sizeof(player), "%snova_player%s", SDL_GetBasePath(), kExeSuffix);
+    SDL_snprintf(player, sizeof(player), "%snether_player%s", SDL_GetBasePath(), kExeSuffix);
     if (!is_file(player)) {
-        fprintf(stderr, "missing %s (it ships next to nova%s)\n", player, kExeSuffix);
+        fprintf(stderr, "missing %s (it ships next to nether%s)\n", player, kExeSuffix);
         return 1;
     }
     if (!SDL_CopyFile(player, exe)) {
@@ -584,49 +584,49 @@ int cmd_package(int argc, char** argv) {
 
 // Runs the newest installer from the latest release (install/install.sh or
 // install.ps1), which downloads, verifies and switches to the new version. Only
-// for installs the installer made: it leaves .nova-install (holding NOVA_HOME)
+// for installs the installer made: it leaves .nether-install (holding NETHER_HOME)
 // next to the exe. The running exe is never overwritten: versions live side by side.
 int cmd_update(int argc, char** argv) {
     if (argc > 3) {
-        fprintf(stderr, "usage: nova update [version]\n");
+        fprintf(stderr, "usage: nether update [version]\n");
         return 1;
     }
     char marker[1200];
-    SDL_snprintf(marker, sizeof(marker), "%s.nova-install", SDL_GetBasePath());
+    SDL_snprintf(marker, sizeof(marker), "%s.nether-install", SDL_GetBasePath());
     usize size = 0;
     char* home = static_cast<char*>(SDL_LoadFile(marker, &size));
     if (!home) {
-        printf("This copy of NOVA wasn't set up by the installer, so it can't update itself.\n"
+        printf("This copy of NETHER wasn't set up by the installer, so it can't update itself.\n"
                "Get the latest from https://github.com/%s/releases, or install it with:\n"
 #if defined(SDL_PLATFORM_WINDOWS)
                "  irm https://github.com/%s/releases/latest/download/install.ps1 | iex\n",
 #else
                "  curl -fsSL https://github.com/%s/releases/latest/download/install.sh | sh\n",
 #endif
-               NOVA_REPO, NOVA_REPO);
+               NETHER_REPO, NETHER_REPO);
         return 1;
     }
     while (size > 0 && (home[size - 1] == '\n' || home[size - 1] == '\r')) home[--size] = '\0';
 
     SDL_Environment* env = SDL_GetEnvironment();  // what child processes inherit
-    SDL_SetEnvironmentVariable(env, "NOVA_HOME", home, true);
-    if (argc == 3) SDL_SetEnvironmentVariable(env, "NOVA_VERSION", argv[2], true);
+    SDL_SetEnvironmentVariable(env, "NETHER_HOME", home, true);
+    if (argc == 3) SDL_SetEnvironmentVariable(env, "NETHER_VERSION", argv[2], true);
     SDL_free(home);
 
-    printf("NOVA %s: looking for %s...\n", NOVA_RUNTIME_VERSION, argc == 3 ? argv[2] : "the latest release");
+    printf("NETHER %s: looking for %s...\n", NETHER_RUNTIME_VERSION, argc == 3 ? argv[2] : "the latest release");
     fflush(stdout);
 #if defined(SDL_PLATFORM_WINDOWS)
     const char* script = "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; "
                          "& ([scriptblock]::Create((Invoke-RestMethod "
-                         "'https://github.com/" NOVA_REPO "/releases/latest/download/install.ps1'))) -NoModifyPath";
+                         "'https://github.com/" NETHER_REPO "/releases/latest/download/install.ps1'))) -NoModifyPath";
     const char* args[] = {"powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script, nullptr};
 #else
     // to a file first: with `curl | sh` a failed download would look like success
     const char* script =
         "f=$(mktemp) || exit 1; "
-        "if curl -fsSL https://github.com/" NOVA_REPO "/releases/latest/download/install.sh -o \"$f\"; "
+        "if curl -fsSL https://github.com/" NETHER_REPO "/releases/latest/download/install.sh -o \"$f\"; "
         "then sh \"$f\" --no-modify-path; rc=$?; "
-        "else echo 'nova update: cannot download the installer from https://github.com/" NOVA_REPO "/releases' >&2; rc=1; fi; "
+        "else echo 'nether update: cannot download the installer from https://github.com/" NETHER_REPO "/releases' >&2; rc=1; fi; "
         "rm -f \"$f\"; exit $rc";
     const char* args[] = {"/bin/sh", "-c", script, nullptr};
 #endif
@@ -665,7 +665,7 @@ void fetch_latest_version(char* out, usize size, int timeout_seconds) {
     const char* null_device = "/dev/null";
 #endif
     const char*  args[] = {"curl", "-fsLI", "-o", null_device, "-w", "%{url_effective}", "--max-time", timeout,
-                           "https://github.com/" NOVA_REPO "/releases/latest", nullptr};
+                           "https://github.com/" NETHER_REPO "/releases/latest", nullptr};
     SDL_Process* proc   = SDL_CreateProcess(args, true);
     if (!proc) return;
     usize length = 0;
@@ -687,21 +687,21 @@ void fetch_latest_version(char* out, usize size, int timeout_seconds) {
 }
 
 bool update_check_disabled() {
-    const char* off = SDL_getenv("NOVA_NO_UPDATE_CHECK");
+    const char* off = SDL_getenv("NETHER_NO_UPDATE_CHECK");
     return off && *off && SDL_strcmp(off, "0") != 0;
 }
 
 bool installed_by_installer() {
     char marker[1200];
-    SDL_snprintf(marker, sizeof(marker), "%s.nova-install", SDL_GetBasePath());
+    SDL_snprintf(marker, sizeof(marker), "%s.nether-install", SDL_GetBasePath());
     return is_file(marker);
 }
 
 // After a tool command, at most once a day (cached in the user's pref folder):
-// tells installer users when `nova update` has something new.
+// tells installer users when `nether update` has something new.
 void maybe_notify_update() {
     if (update_check_disabled() || !installed_by_installer()) return;
-    char* pref = SDL_GetPrefPath("NOVA", "nova");
+    char* pref = SDL_GetPrefPath("NETHER", "nether");
     if (!pref) return;
     char cache[1200];
     SDL_snprintf(cache, sizeof(cache), "%supdate-check.txt", pref);
@@ -736,21 +736,21 @@ void maybe_notify_update() {
         SDL_snprintf(line, sizeof(line), "%lld %s\n", now_s, latest);  // a failed check also waits a day
         SDL_SaveFile(cache, line, SDL_strlen(line));
     }
-    if (newer_version(latest, NOVA_RUNTIME_VERSION)) {
+    if (newer_version(latest, NETHER_RUNTIME_VERSION)) {
         fflush(stdout);  // after the command's own output
-        fprintf(stderr, "\nNOVA %s is available (you have %s). Update with: nova update\n", latest, NOVA_RUNTIME_VERSION);
+        fprintf(stderr, "\nNETHER %s is available (you have %s). Update with: nether update\n", latest, NETHER_RUNTIME_VERSION);
     }
 }
 
 int cmd_version() {
-    printf("NOVA runtime %s\n", NOVA_RUNTIME_VERSION);
+    printf("NETHER runtime %s\n", NETHER_RUNTIME_VERSION);
     if (update_check_disabled()) return 0;
     char latest[32];
     fetch_latest_version(latest, sizeof(latest), 3);
     if (!latest[0]) return 0;  // offline or no release: nothing to say
-    if (newer_version(latest, NOVA_RUNTIME_VERSION)) {
+    if (newer_version(latest, NETHER_RUNTIME_VERSION)) {
         printf("Latest release: %s. Update with: %s\n", latest,
-               installed_by_installer() ? "nova update" : "https://github.com/" NOVA_REPO "/releases");
+               installed_by_installer() ? "nether update" : "https://github.com/" NETHER_REPO "/releases");
     } else {
         printf("Up to date.\n");
     }

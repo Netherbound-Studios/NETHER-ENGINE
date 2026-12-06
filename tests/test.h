@@ -2,12 +2,12 @@
 
 // Minimal test harness: no framework, no exceptions.
 //
-//   NOVA_TEST(name) { CHECK(1 + 1 == 2); }
-//   int main() { return nova_test::run_all(); }
+//   NETHER_TEST(name) { CHECK(1 + 1 == 2); }
+//   int main() { return nether_test::run_all(); }
 
 #include <stdio.h>
 
-namespace nova_test {
+namespace nether_test {
 
 using TestFn = void (*)();
 
@@ -49,17 +49,17 @@ inline int run_all() {
     return failures() == 0 ? 0 : 1;
 }
 
-}  // namespace nova_test
+}  // namespace nether_test
 
-#define NOVA_TEST(name)                                                  \
+#define NETHER_TEST(name)                                                  \
     static void name();                                                  \
-    static nova_test::Registrar name##_registrar(#name, name);           \
+    static nether_test::Registrar name##_registrar(#name, name);           \
     static void name()
 
 #define CHECK(cond)                                                      \
     do {                                                                 \
         if (!(cond)) {                                                   \
             printf("  %s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); \
-            ++nova_test::failures();                                     \
+            ++nether_test::failures();                                     \
         }                                                                \
     } while (0)

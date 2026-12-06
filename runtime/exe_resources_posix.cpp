@@ -11,7 +11,7 @@
 
 bool exe_resources_supported() { return false; }
 
-bool set_exe_resources(const char* exe_path, const ExeInfo&, char* error, nova::usize error_size) {
+bool set_exe_resources(const char* exe_path, const ExeInfo&, char* error, nether::usize error_size) {
     if (chmod(exe_path, 0755) != 0) {
         SDL_snprintf(error, error_size, "cannot make it executable: %s", strerror(errno));
         return false;

@@ -1,7 +1,7 @@
 #pragma once
 
 // SPIR-V -> MSL (Metal Shading Language) with SPIRV-Cross, laid out for SDL_GPU's
-// Metal backend. Shared by nova_shaderc (engine/game shaders at build time) and
+// Metal backend. Shared by nether_shaderc (engine/game shaders at build time) and
 // effect_msl.cpp (shader effects at runtime) so both bind resources the same way.
 //
 // SDL_CreateGPUShader's MSL rules:
@@ -9,7 +9,7 @@
 //   [[sampler(n)]]  the sampler of sampled texture n
 //   [[buffer(n)]]   uniform buffers, then storage buffers (vertex buffers start at
 //                   14 and come in through [[stage_in]])
-// Our HLSL puts each kind in its own register space (see nova_shaderc), so within
+// Our HLSL puts each kind in its own register space (see nether_shaderc), so within
 // a kind the order is the binding (register) number.
 //
 // SPIRV-Cross reports errors with exceptions; the engine builds it with
@@ -21,7 +21,7 @@
 #include <cstdint>
 #include <string>
 
-namespace nova_msl {
+namespace nether_msl {
 
 struct Output {
     std::string source;
@@ -81,4 +81,4 @@ inline Output spirv_to_msl(const uint32_t* words, size_t word_count, const char*
     return out;
 }
 
-}  // namespace nova_msl
+}  // namespace nether_msl

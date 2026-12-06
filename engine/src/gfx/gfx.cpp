@@ -1,10 +1,10 @@
 #include "effect_internal.h"
 #include "gfx_internal.h"
 
-#include "nova/core/log.h"
-#include "nova/gfx/shader.h"
+#include "nether/core/log.h"
+#include "nether/gfx/shader.h"
 
-namespace nova::gfx {
+namespace nether::gfx {
 namespace {
 
 SDL_GPUDevice* g_device = nullptr;
@@ -23,13 +23,13 @@ SDL_GPUPresentMode pick_present_mode(bool vsync) {
     return SDL_GPU_PRESENTMODE_VSYNC;
 }
 
-// Shader formats this build can supply (see cmake/NovaShaders.cmake).
+// Shader formats this build can supply (see cmake/NetherShaders.cmake).
 SDL_GPUShaderFormat supported_shader_formats() {
     SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV;
-#if NOVA_SHADERS_MSL
+#if NETHER_SHADERS_MSL
     formats |= SDL_GPU_SHADERFORMAT_MSL;  // Metal (MSL translated from the SPIR-V)
 #endif
-#if NOVA_SHADERS_DXIL
+#if NETHER_SHADERS_DXIL
     formats |= SDL_GPU_SHADERFORMAT_DXIL;
 #ifdef _WIN32
     // shader effects, compiled at runtime (effect_dxbc_win32.cpp). Only with
@@ -64,7 +64,7 @@ Frame begin_offscreen_frame() {
     Frame frame;
     frame.cmd = SDL_AcquireGPUCommandBuffer(g_device);
     if (!frame.cmd) {
-        NOVA_ERROR("SDL_AcquireGPUCommandBuffer failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_AcquireGPUCommandBuffer failed: %s", SDL_GetError());
     }
     return frame;
 }
@@ -102,7 +102,7 @@ SDL_GPUShader* create_shader(const ShaderCode& code) {
         info.code      = code.msl;
         info.code_size = code.msl_size;
     } else {
-        NOVA_ERROR("create_shader: no shader code for backend %s", backend_name());
+        NETHER_ERROR("create_shader: no shader code for backend %s", backend_name());
         return nullptr;
     }
     info.entrypoint           = info.format == SDL_GPU_SHADERFORMAT_MSL ? code.msl_entry : code.entry;
@@ -114,7 +114,7 @@ SDL_GPUShader* create_shader(const ShaderCode& code) {
 
     SDL_GPUShader* shader = SDL_CreateGPUShader(g_device, &info);
     if (!shader) {
-        NOVA_ERROR("SDL_CreateGPUShader failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_CreateGPUShader failed: %s", SDL_GetError());
     }
     return shader;
 }
@@ -122,20 +122,20 @@ SDL_GPUShader* create_shader(const ShaderCode& code) {
 namespace detail {
 
 bool init(SDL_Window* window, bool vsync) {
-#if NOVA_DEBUG
+#if NETHER_DEBUG
     const bool debug_mode = true;
 #else
     const bool debug_mode = false;
 #endif
     g_device = SDL_CreateGPUDevice(supported_shader_formats(), debug_mode, nullptr);
     if (!g_device) {
-        NOVA_ERROR("SDL_CreateGPUDevice failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_CreateGPUDevice failed: %s", SDL_GetError());
         return false;
     }
 
     if (window) {
         if (!SDL_ClaimWindowForGPUDevice(g_device, window)) {
-            NOVA_ERROR("SDL_ClaimWindowForGPUDevice failed: %s", SDL_GetError());
+            NETHER_ERROR("SDL_ClaimWindowForGPUDevice failed: %s", SDL_GetError());
             SDL_DestroyGPUDevice(g_device);
             g_device = nullptr;
             return false;
@@ -143,11 +143,11 @@ bool init(SDL_Window* window, bool vsync) {
         g_window = window;
         if (!SDL_SetGPUSwapchainParameters(g_device, g_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
                                            pick_present_mode(vsync))) {
-            NOVA_WARN("SDL_SetGPUSwapchainParameters failed: %s", SDL_GetError());
+            NETHER_WARN("SDL_SetGPUSwapchainParameters failed: %s", SDL_GetError());
         }
     }
 
-    NOVA_INFO("GPU backend: %s%s", backend_name(), debug_mode ? " (debug)" : "");
+    NETHER_INFO("GPU backend: %s%s", backend_name(), debug_mode ? " (debug)" : "");
 
     if (!textures_init() || !draw::detail::init() || !fonts_init()) {
         shutdown();
@@ -177,12 +177,12 @@ bool begin_frame(Frame& frame) {
     frame     = {};
     frame.cmd = SDL_AcquireGPUCommandBuffer(g_device);
     if (!frame.cmd) {
-        NOVA_ERROR("SDL_AcquireGPUCommandBuffer failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_AcquireGPUCommandBuffer failed: %s", SDL_GetError());
         return false;
     }
     if (!SDL_WaitAndAcquireGPUSwapchainTexture(frame.cmd, g_window, &frame.target, &frame.width,
                                                &frame.height)) {
-        NOVA_ERROR("SDL_WaitAndAcquireGPUSwapchainTexture failed: %s", SDL_GetError());
+        NETHER_ERROR("SDL_WaitAndAcquireGPUSwapchainTexture failed: %s", SDL_GetError());
         SDL_CancelGPUCommandBuffer(frame.cmd);
         frame = {};
         return false;
@@ -202,4 +202,4 @@ SDL_GPUTextureFormat swapchain_format() {
 }
 
 }  // namespace detail
-}  // namespace nova::gfx
+}  // namespace nether::gfx
