@@ -39,9 +39,16 @@ NOVA is meant to be portable to game consoles, which shapes most of these:
   `cmake/NovaDependencies.cmake` pinned by SHA256, with its license added to the notices
   list there. No prebuilt binaries.
 
-The full set of conventions (shaders, Luau bindings, extensions, packaging) is in
-[CLAUDE.md](CLAUDE.md): it's written for AI assistants but is the most complete
-description of how the engine fits together.
+## Shaders
+
+- Write HLSL, named `<name>.vert.hlsl` / `<name>.frag.hlsl`, added with
+  `nova_add_shaders(target SOURCES ...)`; include the generated `<name>_<stage>.h` and
+  call `gfx::create_shader(nova_shaders::<name>_<stage>)`.
+- Each build embeds DXIL (Windows SDK `dxc`), SPIR-V (glslang) and, on Apple, MSL
+  (SPIRV-Cross); see `cmake/NovaShaders.cmake` and `engine/src/gfx/msl_from_spirv.h`.
+- SDL_GPU binding rules: vertex shaders put textures/samplers in `space0` and cbuffers in
+  `space1`; fragment shaders use `space2` and `space3`. Vertex inputs use `TEXCOORD<n>`
+  with a matching `[[vk::location(n)]]`. Matrices are `column_major`, like `nova::Mat4`.
 
 ## Lua API changes
 
