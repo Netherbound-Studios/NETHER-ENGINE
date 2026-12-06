@@ -66,6 +66,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           .\install\install.ps1 -Uninstall
           if (Test-Path $env:NETHER_HOME) { exit 1 }
+          # online, from the latest published release: a second run finds it installed
+          .\install\install.ps1 -NoModifyPath
+          $again = .\install\install.ps1 -NoModifyPath 6>&1 | Out-String
+          Write-Host $again
+          if ($again -notmatch 'already installed') { exit 1 }
+          .\install\install.ps1 -Uninstall
 
       - uses: actions/upload-artifact@v7
         with:
@@ -112,6 +118,11 @@ jobs:
           codesign --verify --strict "$RUNNER_TEMP"/dist/*/*.app
           sh install/install.sh --uninstall
           test ! -e "$NETHER_HOME"
+          # online, from the latest published release: a second run finds it installed
+          sh install/install.sh --no-modify-path
+          sh install/install.sh --no-modify-path | tee "$RUNNER_TEMP/again.txt"
+          grep -q "already installed" "$RUNNER_TEMP/again.txt"
+          sh install/install.sh --uninstall
 
       - uses: actions/upload-artifact@v7
         with:

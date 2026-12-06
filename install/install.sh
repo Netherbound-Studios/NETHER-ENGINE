@@ -7,6 +7,7 @@
 #   --version X.Y.Z    install that release instead of the latest (or env NETHER_VERSION)
 #   --from <zip>       install a NETHER-<version>-<platform>.zip you already have (no download)
 #   --no-modify-path   leave shell startup files alone
+#   --force            reinstall even when that version is already installed
 #   --uninstall        remove NETHER and the PATH line it added
 #
 # Layout (NETHER_HOME, default ~/.nether):
@@ -34,12 +35,14 @@ version="${version#v}"
 from=""
 modify_path=1
 uninstall=0
+force=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --version) [ $# -ge 2 ] || die "--version needs a value"; version="${2#v}"; shift 2 ;;
         --from) [ $# -ge 2 ] || die "--from needs a zip file"; from="$2"; shift 2 ;;
         --no-modify-path) modify_path=0; shift ;;
         --uninstall) uninstall=1; shift ;;
+        --force) force=1; shift ;;
         -h|--help) sed -n '2,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option '$1' (see --help)" ;;
     esac
@@ -113,6 +116,12 @@ else
             v[0-9]*) version="${tag#v}" ;;
             *) die "no NETHER release found at $RELEASES" ;;
         esac
+    fi
+    # already there (`nether update` with nothing new): say so instead of reinstalling
+    if [ "$force" = 0 ] && [ -x "$NETHER_HOME/versions/$version/nether" ] &&
+        [ "$(readlink "$NETHER_HOME/current" 2>/dev/null)" = "versions/$version" ]; then
+        say "NETHER $version is already installed and up to date (--force reinstalls it)."
+        exit 0
     fi
     zip_name="NETHER-$version-$platform.zip"
     base="$RELEASES/download/v$version"

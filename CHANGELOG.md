@@ -6,6 +6,10 @@ change the API). A release's notes on GitHub are its section below.
 
 ## [Unreleased]
 
+### Changed
+- `nether update` (and the install scripts) say the latest version is already installed
+  instead of downloading it again; `--force` / `-Force` reinstalls.
+
 ## [0.1.0]
 
 The first public release.

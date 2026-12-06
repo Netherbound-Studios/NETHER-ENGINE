@@ -5,7 +5,8 @@
 # Piped through iex it takes options from the environment: $env:NETHER_VERSION
 # (a release, default the latest) and $env:NETHER_HOME (default %LOCALAPPDATA%\nether).
 # Saved to a file it also takes parameters:
-#   .\install.ps1 [-Version X.Y.Z] [-From NETHER-X.Y.Z-windows-x64.zip] [-NoModifyPath] [-Uninstall]
+#   .\install.ps1 [-Version X.Y.Z] [-From NETHER-X.Y.Z-windows-x64.zip] [-NoModifyPath] [-Force] [-Uninstall]
+#   (-Force reinstalls a version that is already installed)
 #
 # Layout (NETHER_HOME):
 #   versions\<version>\   the runtime: nether.exe, nether_player.exe, docs, examples
@@ -18,6 +19,7 @@ param(
     [string]$Version = $env:NETHER_VERSION,
     [string]$From = "",
     [switch]$NoModifyPath,
+    [switch]$Force,
     [switch]$Uninstall
 )
 
@@ -73,6 +75,13 @@ try {
                 Fail "no NETHER release found at https://github.com/$Repo/releases ($($_.Exception.Message))"
             }
             $Version = $release.tag_name.TrimStart('v')
+        }
+        # already there (`nether update` with nothing new): say so instead of reinstalling
+        $shim = Join-Path $BinDir 'nether.cmd'
+        if (-not $Force -and (Test-Path (Join-Path $NetherHome "versions\$Version\nether.exe")) -and
+            (Test-Path $shim) -and ((Get-Content $shim -Raw) -like "*\versions\$Version\nether.exe*")) {
+            Write-Host "NETHER $Version is already installed and up to date (-Force reinstalls it)."
+            return
         }
         $ZipName = "NETHER-$Version-$Platform.zip"
         $Base = "https://github.com/$Repo/releases/download/v$Version"
