@@ -1,0 +1,125 @@
+{
+ "type": "map",
+ "orientation": "orthogonal",
+ "infinite": true,
+ "width": 8,
+ "height": 8,
+ "tilewidth": 16,
+ "tileheight": 16,
+ "tilesets": [
+  {
+   "name": "tiles",
+   "image": "tiles.png",
+   "imagewidth": 64,
+   "imageheight": 32,
+   "tilewidth": 16,
+   "tileheight": 16,
+   "columns": 4,
+   "tilecount": 8,
+   "margin": 0,
+   "spacing": 0,
+   "tiles": [
+    {
+     "id": 1,
+     "properties": [
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "objectgroup": {
+      "objects": [
+       {
+        "id": 1,
+        "x": 0,
+        "y": 0,
+        "polygon": [
+         {
+          "x": 0,
+          "y": 16
+         },
+         {
+          "x": 16,
+          "y": 0
+         },
+         {
+          "x": 16,
+          "y": 16
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 3,
+     "properties": [
+      {
+       "name": "one_way",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "animation": [
+      {
+       "tileid": 4,
+       "duration": 100
+      },
+      {
+       "tileid": 5,
+       "duration": 100
+      }
+     ],
+     "properties": [
+      {
+       "name": "tag",
+       "type": "string",
+       "value": "spikes"
+      },
+      {
+       "name": "sensor",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    }
+   ],
+   "firstgid": 1
+  }
+ ],
+ "layers": [
+  {
+   "type": "tilelayer",
+   "name": "World",
+   "encoding": "base64",
+   "compression": "gzip",
+   "chunks": [
+    {
+     "x": -4,
+     "y": -4,
+     "width": 4,
+     "height": 4,
+     "data": "H4sIAAAAAAAC/2NkYGBgpAADAEmhaTxAAAAA"
+    },
+    {
+     "x": 0,
+     "y": 0,
+     "width": 4,
+     "height": 4,
+     "data": "H4sIAAAAAAAC/2NgIB8wATEAvauE30AAAAA="
+    }
+   ],
+   "startx": -4,
+   "starty": -4,
+   "width": 8,
+   "height": 8
+  }
+ ]
+}

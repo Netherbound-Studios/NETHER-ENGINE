@@ -49,7 +49,24 @@ int c_create(lua_State* L) {
                                                   : physics::Kind::Static;
     def.x = detail::field_f32(L, 1, "x", 0.0f);
     def.y = detail::field_f32(L, 1, "y", 0.0f);
-    if (has_field(L, 1, "r")) {
+    Vec2 points[physics::kMaxPolygonPoints];
+    lua_getfield(L, 1, "points");
+    if (lua_istable(L, -1)) {  // {x1, y1, x2, y2, ...}
+        const int n = static_cast<int>(lua_objlen(L, -1)) / 2;
+        for (int i = 0; i < n && i < static_cast<int>(physics::kMaxPolygonPoints); ++i) {
+            lua_rawgeti(L, -1, i * 2 + 1);
+            lua_rawgeti(L, -2, i * 2 + 2);
+            points[i] = {static_cast<f32>(lua_tonumber(L, -2)), static_cast<f32>(lua_tonumber(L, -1))};
+            lua_pop(L, 2);
+            def.point_count = static_cast<u32>(i + 1);
+        }
+        def.shape  = physics::Shape::Polygon;
+        def.points = points;
+    }
+    lua_pop(L, 1);
+    if (def.shape == physics::Shape::Polygon) {
+        // w/h come from the points
+    } else if (has_field(L, 1, "r")) {
         def.shape = physics::Shape::Circle;
         def.w = def.h = detail::field_f32(L, 1, "r", 8.0f) * 2.0f;
     } else {
@@ -97,6 +114,26 @@ int c_center(lua_State* L) {
     lua_pushnumber(L, p.x);
     lua_pushnumber(L, p.y);
     return 2;
+}
+
+int c_size(lua_State* L) {
+    const Vec2 s = physics::size(arg_body(L, 1));
+    lua_pushnumber(L, s.x);
+    lua_pushnumber(L, s.y);
+    return 2;
+}
+
+int c_kind(lua_State* L) {
+    static const char* const kKinds[] = {"static", "character", "physics"};
+    lua_pushstring(L, kKinds[static_cast<int>(physics::kind(arg_body(L, 1)))]);
+    return 1;
+}
+
+int c_tag(lua_State* L) {
+    const char* tag = physics::tag(arg_body(L, 1));
+    if (tag[0]) lua_pushstring(L, tag);
+    else lua_pushnil(L);
+    return 1;
 }
 
 int c_angle(lua_State* L) {
@@ -293,6 +330,9 @@ void open_physics(lua_State* L) {
         {"position", c_position},
         {"set_position", c_set_position},
         {"center", c_center},
+        {"size", c_size},
+        {"kind", c_kind},
+        {"tag", c_tag},
         {"angle", c_angle},
         {"set_angle", c_set_angle},
         {"velocity", c_velocity},

@@ -2,7 +2,8 @@
 -- luau-lsp) and `nether check`. `nether new` / `nether editor` put a copy in a game's
 -- .nether/ folder. Every function here is documented in docs/lua-api.md; lua_test
 -- fails if one is missing from either. `export type`s (PhysicsBody, BodyDef, RayHit,
--- BodyKind) can be named in game scripts: `local player: PhysicsBody`.
+-- BodyKind, TileMap, MapObject, MapLayer, CollideOptions) can be named in game scripts:
+-- `local player: PhysicsBody`.
 
 type Color = number | { number }
 type Texture = number
@@ -170,6 +171,7 @@ export type BodyDef = {
     w: number?,
     h: number?,
     r: number?,
+    points: { number }?,
     angle: number?,
     tag: string?,
     sensor: boolean?,
@@ -237,6 +239,62 @@ type NetherPhysics = {
     count: () -> number,
 }
 
+export type MapLayer = {
+    name: string,
+    kind: "tiles" | "objects" | "intgrid",
+    properties: { [string]: any },
+}
+
+export type MapObject = {
+    name: string,
+    type: string,
+    layer: string,
+    id: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    rotation: number,
+    shape: "rect" | "ellipse" | "point" | "polygon" | "polyline" | "tile",
+    points: { number }?,
+    tile: number,
+    properties: { [string]: any },
+}
+
+export type CollideOptions = {
+    layer: string?,
+    tag: string?,
+    x: number?,
+    y: number?,
+}
+
+export type TileMap = {
+    width: number,
+    height: number,
+    tile_w: number,
+    tile_h: number,
+    columns: number,
+    rows: number,
+    properties: { [string]: any },
+    layers: { MapLayer },
+    objects: { MapObject },
+    draw: (self: TileMap, x: number?, y: number?) -> (),
+    draw_layer: (self: TileMap, name: string, x: number?, y: number?) -> (),
+    show_layer: (self: TileMap, name: string, visible: boolean?) -> (),
+    layer_visible: (self: TileMap, name: string) -> boolean,
+    collide: (self: TileMap, options: CollideOptions?) -> number,
+    clear_collision: (self: TileMap) -> (),
+    find: (self: TileMap, name: string) -> MapObject?,
+    objects_of: (self: TileMap, type: string) -> { MapObject },
+    tile: (self: TileMap, layer: string, column: number, row: number) -> number,
+    tile_properties: (self: TileMap, tile: number) -> { [string]: any },
+    destroy: (self: TileMap) -> (),
+}
+
+type NetherTilemap = {
+    load: (path: string, level: string?) -> TileMap,
+}
+
 type NetherWindow = {
     set_fullscreen: (on: boolean) -> (),
     is_fullscreen: () -> boolean,
@@ -278,6 +336,7 @@ declare nether: {
     input: NetherInput,
     audio: NetherAudio,
     physics: NetherPhysics,
+    tilemap: NetherTilemap,
     window: NetherWindow,
     save: NetherSave,
     fs: NetherFs,

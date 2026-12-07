@@ -491,6 +491,40 @@ NETHER_TEST(decode_image_matches_texture_load) {
     CHECK(rgba.empty());
 }
 
+// Tilemaps on the GPU: Tiled flip flags (h, d), an animated tile, a camera (culling path).
+NETHER_TEST(tilemap_draws_flips_and_animation) {
+    fs::set_asset_root(NETHER_TEST_DIR);
+    const tilemap::Map map = tilemap::load("tilemaps/tiled_basic.tmj");
+    CHECK(tilemap::valid(map));
+    for (u32 i = 0; i < tilemap::layer_count(map); ++i) tilemap::set_layer_visible(map, i, false);
+    tilemap::set_layer_visible(map, static_cast<u32>(tilemap::find_layer(map, "Deco")), true);
+    Array<u8> px;
+    // Deco row 1: (1,1) the left-black/right-white tile; (2,1) it flipped horizontally;
+    // (3,1) the top-black/bottom-white tile flipped diagonally (-> left black, right white)
+    render(g_target, gfx::rgba(0x404040ff), [&] { tilemap::draw(map, {-16, -16}); }, px);
+    CHECK(near(at(px, 4, 8), 0, 0, 0) && near(at(px, 12, 8), 255, 255, 255));
+    CHECK(near(at(px, 20, 8), 255, 255, 255) && near(at(px, 28, 8), 0, 0, 0));
+    CHECK(near(at(px, 36, 8), 0, 0, 0) && near(at(px, 44, 8), 255, 255, 255));
+    CHECK(near(at(px, 52, 8), 64, 64, 64));  // (4,1) is empty
+    // (7,0) animates between tile 5 (white) and tile 6 (magenta)
+    render(g_target, gfx::kBlack, [&] { tilemap::draw(map, {-112, 0}); }, px);
+    const Pixel frame = at(px, 8, 8);
+    CHECK(near(frame, 255, 255, 255) || near(frame, 255, 0, 255));
+    // the ground row through a zoomed camera: only what's visible is drawn
+    tilemap::set_layer_visible(map, static_cast<u32>(tilemap::find_layer(map, "Deco")), false);
+    tilemap::set_layer_visible(map, 0, true);
+    render(g_target, gfx::kBlack, [&] {
+        draw::Camera2D cam;
+        cam.position = {64, 88};  // the bottom row (y 80..96) across the middle
+        cam.zoom     = 2.0f;
+        draw::set_camera(cam);
+        tilemap::draw(map);
+    }, px);
+    CHECK(near(at(px, 32, 20), 255, 0, 0));  // inside the red row (2x: y 16..48 on screen)
+    CHECK(near(at(px, 32, 10), 0, 0, 0));    // above it: empty
+    tilemap::destroy(map);
+}
+
 int main(int, char**) {
     if (!SDL_Init(SDL_INIT_VIDEO) || !gfx::detail::init(nullptr, false)) {
         printf("render_test: no GPU available (%s), skipping\n", SDL_GetError());
@@ -502,6 +536,7 @@ int main(int, char**) {
     const int result = nether_test::run_all();
 
     gfx::destroy_texture(g_target);
+    tilemap::detail::shutdown();  // like the app does: frees the map registry
     gfx::detail::shutdown();
     SDL_Quit();
     if (mem::live_allocations() != 0) {

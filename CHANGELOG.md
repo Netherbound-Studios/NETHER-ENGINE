@@ -12,6 +12,14 @@ change the API). A release's notes on GitHub are its section below.
   ledges, lands on one-way platforms, pushes crates; `on_ground`/`on_wall`/`on_ceiling`) and
   physics bodies (gravity, bounce, impulses). Tags, sensors, `on_hit`/`on_leave` callbacks,
   `touching`, raycasts and area queries, a debug view. Example: `games/physics_demo`.
+  Convex polygon bodies (`points`) for slopes and ramps.
+- `nether.tilemap` (and `nether::tilemap`): levels from Tiled (`.tmj` JSON maps, `.tsj`
+  tilesets; CSV/base64/zlib/gzip data, infinite maps, flipped and animated tiles, group
+  and object layers, custom properties, tile collision shapes) and LDtk (`.ldtk`, IntGrid,
+  Tiles/AutoLayer layers, entities and fields). Drawing culled to the camera,
+  `map:collide()` for physics (solid/one-way/sensor tiles merged into few bodies), objects
+  for spawning. Example: `games/platformer_demo` (a level you can open in Tiled).
+- `draw::visible_rect()`: the world area the current pass shows.
 - Linux: x86_64 and arm64 builds (glibc 2.35+: Ubuntu 22.04+, Steam Deck), runtime
   downloads and the install script; games link the C++ runtime statically.
 

@@ -1,0 +1,248 @@
+{
+ "jsonVersion": "1.5.3",
+ "defaultGridSize": 16,
+ "externalLevels": false,
+ "defs": {
+  "layers": [
+   {
+    "uid": 10,
+    "identifier": "Collision",
+    "type": "IntGrid",
+    "intGridValues": [
+     {
+      "value": 1,
+      "identifier": "wall"
+     },
+     {
+      "value": 2,
+      "identifier": "one_way"
+     }
+    ]
+   },
+   {
+    "uid": 11,
+    "identifier": "Tiles",
+    "type": "Tiles"
+   },
+   {
+    "uid": 12,
+    "identifier": "Entities",
+    "type": "Entities"
+   }
+  ],
+  "tilesets": [
+   {
+    "uid": 20,
+    "identifier": "Tiles",
+    "relPath": "tiles.png",
+    "pxWid": 64,
+    "pxHei": 32,
+    "tileGridSize": 16,
+    "spacing": 0,
+    "padding": 0,
+    "__cWid": 4,
+    "__cHei": 2
+   }
+  ],
+  "entities": [],
+  "enums": []
+ },
+ "levels": [
+  {
+   "identifier": "Level_0",
+   "uid": 0,
+   "worldX": 0,
+   "worldY": 0,
+   "pxWid": 160,
+   "pxHei": 96,
+   "fieldInstances": [
+    {
+     "__identifier": "title",
+     "__type": "String",
+     "__value": "First steps"
+    }
+   ],
+   "layerInstances": [
+    {
+     "__identifier": "Entities",
+     "__type": "Entities",
+     "__cWid": 10,
+     "__cHei": 6,
+     "__gridSize": 16,
+     "__opacity": 1,
+     "__pxTotalOffsetX": 0,
+     "__pxTotalOffsetY": 0,
+     "layerDefUid": 12,
+     "visible": true,
+     "entityInstances": [
+      {
+       "__identifier": "Player",
+       "iid": "p-1",
+       "width": 16,
+       "height": 24,
+       "px": [
+        40,
+        64
+       ],
+       "__pivot": [
+        0.5,
+        1
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "lives",
+         "__type": "Int",
+         "__value": 3
+        },
+        {
+         "__identifier": "color",
+         "__type": "Color",
+         "__value": "#00FF80"
+        },
+        {
+         "__identifier": "target",
+         "__type": "EntityRef",
+         "__value": {
+          "entityIid": "x"
+         }
+        }
+       ]
+      }
+     ],
+     "gridTiles": [],
+     "autoLayerTiles": [],
+     "intGridCsv": []
+    },
+    {
+     "__identifier": "Tiles",
+     "__type": "Tiles",
+     "__cWid": 10,
+     "__cHei": 6,
+     "__gridSize": 16,
+     "__opacity": 1,
+     "__pxTotalOffsetX": 0,
+     "__pxTotalOffsetY": 0,
+     "__tilesetDefUid": 20,
+     "layerDefUid": 11,
+     "visible": true,
+     "gridTiles": [
+      {
+       "px": [
+        0,
+        0
+       ],
+       "src": [
+        16,
+        0
+       ],
+       "f": 0,
+       "t": 1
+      },
+      {
+       "px": [
+        16,
+        0
+       ],
+       "src": [
+        48,
+        16
+       ],
+       "f": 1,
+       "t": 7
+      }
+     ],
+     "autoLayerTiles": [],
+     "intGridCsv": [],
+     "entityInstances": []
+    },
+    {
+     "__identifier": "Collision",
+     "__type": "IntGrid",
+     "__cWid": 10,
+     "__cHei": 6,
+     "__gridSize": 16,
+     "__opacity": 1,
+     "__pxTotalOffsetX": 0,
+     "__pxTotalOffsetY": 0,
+     "layerDefUid": 10,
+     "visible": true,
+     "intGridCsv": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "gridTiles": [],
+     "autoLayerTiles": [],
+     "entityInstances": []
+    }
+   ]
+  },
+  {
+   "identifier": "Level_1",
+   "uid": 1,
+   "pxWid": 32,
+   "pxHei": 32,
+   "fieldInstances": [],
+   "layerInstances": [],
+   "worldX": 0,
+   "worldY": 0
+  }
+ ]
+}

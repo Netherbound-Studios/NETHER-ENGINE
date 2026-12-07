@@ -32,6 +32,8 @@ struct Slot {
     bool       one_way    = false;
     bool       sensor     = false;
     f32        step_m     = 0;  // characters: highest ledge climbed, meters
+    Vec2       points[kMaxPolygonPoints];  // polygons: pixels from the center
+    u32        point_count = 0;
     MoveResult last;
     u16        generation = 1;
     bool       used       = false;
@@ -450,9 +452,36 @@ Body create(const BodyDef& def) {
     Slot& s      = g.slots[index];
     s.used       = true;
     s.kind       = def.kind;
-    s.shape_kind = def.shape;
+    s.shape_kind = def.points && def.point_count > 0 ? Shape::Polygon : def.shape;  // points mean a polygon
     s.w          = def.w > 0.01f ? def.w : 0.01f;
-    s.h          = def.shape == Shape::Circle ? s.w : (def.h > 0.01f ? def.h : 0.01f);
+    s.h          = s.shape_kind == Shape::Circle ? s.w : (def.h > 0.01f ? def.h : 0.01f);
+    s.point_count = 0;
+    Vec2 origin   = {def.x, def.y};  // top-left of the bounds
+    if (s.shape_kind == Shape::Polygon) {
+        // bounds of the points: the body sits at their center
+        const u32 n = def.points ? SDL_min(def.point_count, kMaxPolygonPoints) : 0;
+        Vec2      lo = {1e30f, 1e30f}, hi = {-1e30f, -1e30f};
+        for (u32 i = 0; i < n; ++i) {
+            lo = {SDL_min(lo.x, def.points[i].x), SDL_min(lo.y, def.points[i].y)};
+            hi = {SDL_max(hi.x, def.points[i].x), SDL_max(hi.y, def.points[i].y)};
+        }
+        if (n < 3 || def.kind == Kind::Character) {  // characters are boxes or circles
+            if (n >= 3) NETHER_WARN("physics: a character can't be a polygon; using its bounds as a box");
+            s.shape_kind = Shape::Box;
+            if (n >= 3) {
+                s.w    = SDL_max(hi.x - lo.x, 0.01f);
+                s.h    = SDL_max(hi.y - lo.y, 0.01f);
+                origin = {def.x + lo.x, def.y + lo.y};
+            }
+        } else {
+            s.w        = SDL_max(hi.x - lo.x, 0.01f);
+            s.h        = SDL_max(hi.y - lo.y, 0.01f);
+            origin     = {def.x + lo.x, def.y + lo.y};
+            const Vec2 mid = {(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f};
+            for (u32 i = 0; i < n; ++i) s.points[i] = def.points[i] - mid;
+            s.point_count = n;
+        }
+    }
     s.tag        = tag_index(def.tag, true);
     s.ignores    = 0;
     s.one_way    = def.one_way;
@@ -463,7 +492,7 @@ Body create(const BodyDef& def) {
 
     b2BodyDef bd           = b2DefaultBodyDef();
     bd.type                = def.kind == Kind::Physics ? b2_dynamicBody : def.kind == Kind::Character ? b2_kinematicBody : b2_staticBody;
-    bd.position            = to_m({def.x + s.w * 0.5f, def.y + s.h * 0.5f});
+    bd.position            = to_m({origin.x + s.w * 0.5f, origin.y + s.h * 0.5f});
     bd.rotation            = b2MakeRot(def.angle);
     bd.gravityScale        = def.gravity_scale;
     bd.motionLocks.angularZ = def.fixed_rotation;
@@ -479,7 +508,24 @@ Body create(const BodyDef& def) {
     sd.enableContactEvents  = def.kind == Kind::Physics;
     sd.enablePreSolveEvents = def.kind == Kind::Physics && g.any_one_way;
     sd.filter               = filter_of(s);
-    if (def.shape == Shape::Circle) {
+    if (s.shape_kind == Shape::Polygon) {
+        b2Vec2 pts[kMaxPolygonPoints];
+        for (u32 i = 0; i < s.point_count; ++i) pts[i] = to_m(s.points[i]);
+        const b2Hull hull = b2ComputeHull(pts, static_cast<int>(s.point_count));
+        if (hull.count >= 3) {
+            const b2Polygon poly = b2MakePolygon(&hull, 0.0f);
+            s.shape              = b2CreatePolygonShape(s.body, &sd, &poly);
+            // keep the hull's points for drawing (welded/ordered)
+            s.point_count = static_cast<u32>(hull.count);
+            for (int i = 0; i < hull.count; ++i) s.points[i] = to_px(hull.points[i]);
+        } else {
+            NETHER_WARN("physics: polygon points are degenerate (a line or a dot); using a box");
+            s.shape_kind        = Shape::Box;
+            s.point_count       = 0;
+            const b2Polygon box = b2MakeBox(s.w * 0.5f / g.ppm, s.h * 0.5f / g.ppm);
+            s.shape             = b2CreatePolygonShape(s.body, &sd, &box);
+        }
+    } else if (s.shape_kind == Shape::Circle) {
         const b2Circle circle = {{0, 0}, s.w * 0.5f / g.ppm};
         s.shape               = b2CreateCircleShape(s.body, &sd, &circle);
     } else {
@@ -895,11 +941,24 @@ u32 query_point(Vec2 point, Body* out, u32 max, const char* tag) {
 
 // ---- drawing
 
+// A polygon's points in world pixels.
+static void polygon_points(const Slot& s, Vec2* out) {
+    const b2Vec2 c = b2Body_GetPosition(s.body);
+    const b2Rot  q = b2Body_GetRotation(s.body);
+    for (u32 i = 0; i < s.point_count; ++i) out[i] = to_px(b2Add(c, b2RotateVector(q, to_m(s.points[i]))));
+}
+
 void draw_body(Body body, gfx::Color color) {
     const Slot* s = slot_of(body);
     if (!s) return;
     if (s->shape_kind == Shape::Circle) {
         draw::circle(center(body), s->w * 0.5f, color);
+        return;
+    }
+    if (s->shape_kind == Shape::Polygon) {
+        Vec2 p[kMaxPolygonPoints];
+        polygon_points(*s, p);
+        for (u32 i = 1; i + 1 < s->point_count; ++i) draw::triangle(p[0], p[i], p[i + 1], color);
         return;
     }
     Vec2 p[4];
@@ -921,6 +980,12 @@ void draw_debug() {
             draw::circle_outline(c, s.w * 0.5f, 1.0f, color);
             const f32 a = angle(body);  // a spoke shows rotation
             draw::line(c, {c.x + SDL_cosf(a) * s.w * 0.5f, c.y + SDL_sinf(a) * s.w * 0.5f}, 1.0f, color);
+            continue;
+        }
+        if (s.shape_kind == Shape::Polygon) {
+            Vec2 p[kMaxPolygonPoints];
+            polygon_points(s, p);
+            for (u32 i = 0; i < s.point_count; ++i) draw::line(p[i], p[(i + 1) % s.point_count], 1.0f, color);
             continue;
         }
         Vec2 p[4];

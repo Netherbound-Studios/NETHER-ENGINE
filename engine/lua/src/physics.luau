@@ -91,10 +91,21 @@ meta.__tostring = function(self)
 	return `<{self.kind} body{tag}>`
 end
 
+-- The object for a handle. Bodies made outside Lua (tilemap collision, C++) get one
+-- the first time scripts meet them, so callbacks, queries and raycasts see them too.
+local function object_of(h)
+	local o = objects[h]
+	if o or h == 0 or not c.valid(h) then return o end
+	local w, height = c.size(h)
+	o = setmetatable({ _h = h, kind = c.kind(h), tag = c.tag(h), w = w, h = height }, meta)
+	objects[h] = o
+	return o
+end
+
 local function wrap_list(handles)
 	local list = {}
 	for _, h in handles do
-		local o = objects[h]
+		local o = object_of(h)
 		if o then table.insert(list, o) end
 	end
 	return list
@@ -170,15 +181,19 @@ function physics.body(def)
 	if def.tag ~= nil and type(def.tag) ~= "string" then
 		error("physics.body: tag must be a string", 2)
 	end
+	if def.points ~= nil and (type(def.points) ~= "table" or #def.points < 6 or #def.points > 16) then
+		error("physics.body: points must be 3 to 8 x, y pairs: { x1, y1, x2, y2, x3, y3 }", 2)
+	end
 	local h = c.create(def)
 	if h == 0 then error("physics.body: could not create the body (see the log)", 2) end
+	local w, height = c.size(h)  -- as the engine made it (polygons: their bounds)
 	local self = {
 		_h = h,
 		kind = kind,
 		tag = def.tag,
-		w = def.r and def.r * 2 or def.w or 16,
-		h = def.r and def.r * 2 or def.h or 16,
-		r = def.r,
+		w = w,
+		h = height,
+		r = if def.points then nil else def.r,
 	}
 	setmetatable(self, meta)
 	objects[h] = self
@@ -187,7 +202,7 @@ end
 
 function physics.raycast(x1, y1, x2, y2, tag)
 	local h, x, y, nx, ny, fraction = c.raycast(x1, y1, x2, y2, tag)
-	local body = objects[h]
+	local body = object_of(h)
 	if not body then return nil end
 	return { body = body, x = x, y = y, nx = nx, ny = ny, fraction = fraction }
 end
@@ -230,10 +245,10 @@ local function step(dt)
 	c.step(dt)
 	local list = c.contacts()
 	for i = 1, #list, 3 do
-		local self = objects[list[i]]
+		local self = objects[list[i]] -- only bodies scripts made (or met) can have callbacks
 		if self then
 			local callback = rawget(self, if list[i + 2] then "on_hit" else "on_leave")
-			local other = objects[list[i + 1]]
+			local other = object_of(list[i + 1])
 			if callback and other then callback(other) end
 		end
 	end

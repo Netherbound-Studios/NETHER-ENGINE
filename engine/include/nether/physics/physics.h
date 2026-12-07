@@ -36,13 +36,21 @@ inline bool operator==(Body a, Body b) { return a.id == b.id; }
 inline bool operator!=(Body a, Body b) { return a.id != b.id; }
 
 enum class Kind : u8 { Static, Character, Physics };
-enum class Shape : u8 { Box, Circle };
+enum class Shape : u8 { Box, Circle, Polygon };
+
+constexpr u32 kMaxPolygonPoints = 8;
 
 struct BodyDef {
     Kind  kind  = Kind::Static;
     Shape shape = Shape::Box;
     f32   x = 0, y = 0;    // top-left of the bounds, pixels
     f32   w = 16, h = 16;  // box size; a circle's diameter is w
+    // Polygon (setting points is enough; static and physics bodies): up to 8 points,
+    // pixels from x, y, made convex
+    // (slopes, ramps from tilemaps). w/h are ignored; position() then reads back the
+    // top-left of the points' bounds.
+    const Vec2* points      = nullptr;
+    u32         point_count = 0;
     f32   angle = 0;       // radians, clockwise
     // A sensor detects overlaps (contacts) but blocks nothing: coins, triggers, water.
     bool sensor = false;

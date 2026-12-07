@@ -215,6 +215,30 @@ NETHER_TEST(characters_step_up_low_ledges_only) {
     physics::clear();
 }
 
+NETHER_TEST(polygon_slopes) {
+    floor_at(400);
+    // a 45 degree wedge rising to the right, as a tilemap slope tile would make it
+    const Vec2 wedge[3] = {{0, 64}, {64, 0}, {64, 64}};
+    const Body slope = physics::create({.x = 200, .y = 336, .points = wedge, .point_count = 3, .tag = "slope"});
+    CHECK(physics::valid(slope));
+    CHECK(near(physics::position(slope).x, 200) && near(physics::position(slope).y, 336));
+    CHECK(near(physics::size(slope).x, 64) && near(physics::size(slope).y, 64));
+    const Body p = character(120, 376);
+    fall(p, 20);
+    fall(p, 60, 2.0f);  // walk right, up the wedge
+    CHECK(physics::position(p).y + 24 < 380);  // climbed
+    CHECK(physics::last_move(p).on_ground);
+    // a ball rolls down it (the character out of its way)
+    physics::destroy(p);
+    const Body ball = physics::create({.kind = Kind::Physics, .shape = physics::Shape::Circle, .x = 248, .y = 300, .w = 12});
+    run(120);
+    CHECK(physics::position(ball).x < 230);
+    // degenerate points fall back to a box
+    const Vec2 line[3] = {{0, 0}, {10, 0}, {20, 0}};
+    CHECK(physics::valid(physics::create({.x = 0, .y = 0, .points = line, .point_count = 3})));
+    physics::clear();
+}
+
 NETHER_TEST(characters_push_physics_bodies) {
     floor_at(400);
     const Body crate = physics::create({.kind = Kind::Physics, .x = 140, .y = 368, .w = 32, .h = 32, .friction = 0.2f});

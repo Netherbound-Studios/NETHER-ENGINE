@@ -63,6 +63,10 @@ gfx::Effect effect();
 // Size in pixels of the current pass's target (the last one, outside a pass).
 Vec2 target_size();
 
+// The part of the world the current pass shows: the target in screen space, or the
+// bounds of what the camera sees (zoom and rotation included). For culling.
+Rect visible_rect();
+
 // Convert between screen pixels and world coordinates for a camera, e.g. to
 // find what the mouse is pointing at. Uses the current target's size.
 Vec2 screen_to_world(const Camera2D& camera, Vec2 screen);

@@ -560,7 +560,9 @@ The engine steps the simulation after every `nether.tick()` (at `tick_rate`), th
 Creates a body. All `def` fields are optional:
 - `kind`: `"static"` (default), `"character"` or `"physics"`.
 - `x`, `y`: the top-left corner. `w`, `h`: the size (default 16 x 16). Or `r` instead of
-  `w`/`h` for a circle of that radius (`x`, `y` is still the top-left of its bounds).
+  `w`/`h` for a circle of that radius (`x`, `y` is still the top-left of its bounds). Or
+  `points = { x1, y1, x2, y2, x3, y3, ... }` (3 to 8 points, pixels from `x`, `y`) for a
+  convex polygon: slopes, ramps, wedges. Static and physics bodies only.
 - `tag`: a name for what it is (`"player"`, `"coin"`, `"spikes"`), used by callbacks,
   `touching`, `ignore` and queries. Up to 63 different tags.
 - `sensor = true`: detects overlaps (`on_hit`, `touching`) but blocks nothing: coins,
@@ -656,6 +658,97 @@ Destroys every body: for switching levels.
 
 ### nether.physics.count() -> number
 How many bodies exist.
+
+## nether.tilemap
+
+Levels made in [Tiled](https://www.mapeditor.org) or [LDtk](https://ldtk.io), the two
+popular free level editors: tile layers, objects you placed (spawn points, enemies, coins),
+custom properties, and collision for `nether.physics`.
+
+```lua
+local map, player
+
+function nether.init()
+    map = nether.tilemap.load("maps/level1.tmj")  -- or nether.tilemap.load("world.ldtk", "Level_2")
+    map:collide()                                  -- walls and platforms become physics bodies
+    local spawn = map:find("spawn")                -- an object named "spawn" in the editor
+    player = nether.physics.body{ kind = "character", x = spawn.x, y = spawn.y, w = 16, h = 24 }
+    for _, c in map:objects_of("Coin") do          -- every object whose type/class is "Coin"
+        nether.physics.body{ x = c.x, y = c.y, w = c.w, h = c.h, sensor = true, tag = "coin" }
+    end
+end
+
+function nether.draw()
+    nether.graphics.set_camera(player.cx, player.cy, 2)
+    map:draw()                                     -- only the visible tiles are drawn
+end
+```
+
+**Tiled**: save maps as JSON (`.tmj`, *File > Save As*, or *Edit > Preferences > Default map
+format*), and tilesets either inside the map or as JSON (`.tsj`). Orthogonal maps,
+finite or infinite; tile layer format CSV or Base64 (uncompressed, zlib or gzip; not zstd).
+Flipped and rotated tiles, animated tiles, tile/object/group layers, custom properties and
+tile collision shapes all work. Image layers and image-collection tilesets are skipped.
+
+**LDtk**: `.ldtk` projects, levels in the file or in separate files. IntGrid, Tiles and
+AutoLayer layers, entities with their fields.
+
+Put the map, its tilesets and tileset images in your game folder, keeping the editor's
+relative paths.
+
+### What `map:collide()` makes solid
+
+| Editor | Solid | Options |
+|---|---|---|
+| Tiled | tiles with the custom property `solid = true`; every tile of a layer with `collision = true`; the shapes drawn on tiles in Tiled's *tile collision editor* (boxes, ellipses, polygons: slopes); objects in an object layer with `collision = true` | on tiles/objects: `one_way = true` (platforms), `sensor = true`, `tag = "spikes"` |
+| LDtk | every non-zero IntGrid cell | the value's name becomes the tag (`"wall"`, `"spikes"`); names `one_way` / `platform` make one-way platforms |
+
+Neighbouring solid cells merge into bigger boxes: fewer bodies, and characters don't catch
+on the seams. Everything else is tagged `"ground"` (or `options.tag`).
+
+### nether.tilemap.load(path, level?) -> map
+Loads a map (`.tmj`/`.json` from Tiled, `.ldtk` from LDtk; `level`: an LDtk level's name,
+default the first). Stops with an error that says what's wrong if it can't.
+
+### Map fields
+
+| Field | |
+|---|---|
+| `width`, `height` | size in pixels |
+| `tile_w`, `tile_h`, `columns`, `rows` | the grid |
+| `properties` | the map's custom properties (LDtk: the level's fields): `map.properties.music` |
+| `layers` | `{ {name, kind, properties} }`, bottom first; `kind`: `"tiles"`, `"objects"` or `"intgrid"` |
+| `objects` | everything placed in object/entity layers: `{name, type, layer, id, x, y, w, h, rotation, shape, points, tile, properties}`. `type` is Tiled's class or the LDtk entity's name; `shape` is `"rect"`, `"ellipse"`, `"point"`, `"polygon"`, `"polyline"` or `"tile"`; `points` (polygons) are `{x1, y1, x2, y2, ...}` relative to `x, y`; LDtk entity fields are in `properties` |
+
+### Map methods
+
+`map:draw(x?, y?)`: draws every visible tile layer (and tile objects) at `x, y` (default
+`0, 0`) in world coordinates, so with the current camera. Only the tiles on screen are
+drawn: big maps are fine. Inside `nether.draw`.
+
+`map:draw_layer(name, x?, y?)`: one layer, e.g. a foreground layer drawn after your sprites.
+
+`map:show_layer(name, visible)`, `map:layer_visible(name) -> bool`: hide a layer from
+`map:draw` (a secret area revealed, a debug layer).
+
+`map:collide(options?) -> count`: creates static `nether.physics` bodies for what's solid
+(see above) and returns how many. `options`: `layer` (only that one), `tag` (default
+`"ground"`), `x`, `y` (where the map sits). They're real bodies: `on_hit`, `touching`,
+raycasts and queries see them.
+
+`map:clear_collision()`: removes those bodies.
+
+`map:find(name) -> object`: the first object with that name, or `nil`.
+
+`map:objects_of(type) -> {object}`: every object of a type (Tiled class, LDtk entity).
+
+`map:tile(layer, column, row) -> number`: the tile in a cell (`0` = empty); IntGrid
+layers give the cell's value.
+
+`map:tile_properties(tile) -> table`: a tile's custom properties in Tiled
+(`map:tile_properties(map:tile("Ground", 3, 4)).solid`).
+
+`map:destroy()`: frees the map, its tileset images and its collision bodies.
 
 ## nether.window
 

@@ -182,6 +182,7 @@ bool init() {
     detail::open_audio(g_game);
     detail::open_system(g_game);
     detail::open_physics(g_game);
+    detail::open_tilemap(g_game);
     detail::open_extensions(g_game);
 
     // the load environment: nether + (through __index) the built-ins, read-only
@@ -214,6 +215,7 @@ void shutdown() {
     detail::release_graphics();
     detail::release_audio();
     detail::release_system();
+    detail::release_tilemap();  // before physics: maps own collision bodies
     detail::release_physics();
 }
 

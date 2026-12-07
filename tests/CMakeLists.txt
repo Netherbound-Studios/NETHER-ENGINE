@@ -17,12 +17,15 @@ nether_add_test(render_test render_test.cpp)
 target_link_libraries(render_test PRIVATE nether::stb)
 nether_add_test(audio_test audio_test.cpp)
 nether_add_test(physics_test physics_test.cpp)
-target_compile_definitions(render_test PRIVATE NETHER_TEST_FONT_PATH="${NETHER_DEFAULT_FONT}"
+nether_add_test(tilemap_test tilemap_test.cpp)
+target_compile_definitions(tilemap_test PRIVATE NETHER_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/")
+target_compile_definitions(render_test PRIVATE NETHER_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/" NETHER_TEST_FONT_PATH="${NETHER_DEFAULT_FONT}"
     NETHER_TEST_PNG_PATH="${PROJECT_SOURCE_DIR}/games/lua_demo/gfx/ship.png")
 
 nether_add_test(lua_test lua_test.cpp)
 target_link_libraries(lua_test PRIVATE nether::lua Luau.VM)
-target_compile_definitions(lua_test PRIVATE NETHER_TEST_LUA_GAME_DIR="${PROJECT_SOURCE_DIR}/games/lua_demo/"
+target_compile_definitions(lua_test PRIVATE NETHER_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/"
+    NETHER_TEST_LUA_GAME_DIR="${PROJECT_SOURCE_DIR}/games/lua_demo/"
     NETHER_TEST_TMP_DIR="${CMAKE_CURRENT_BINARY_DIR}/lua_tmp/"
     NETHER_TEST_LUA_API_DOC="${PROJECT_SOURCE_DIR}/docs/lua-api.md"
     NETHER_TEST_LUA_DEFINITIONS="${PROJECT_SOURCE_DIR}/engine/lua/types/nether.d.luau")
@@ -32,6 +35,7 @@ target_compile_definitions(lua_test PRIVATE NETHER_TEST_LUA_GAME_DIR="${PROJECT_
 add_test(NAME lua_demo COMMAND nether_runtime ${PROJECT_SOURCE_DIR}/games/lua_demo --frames 120)
 add_test(NAME lua_render COMMAND nether_runtime ${CMAKE_CURRENT_SOURCE_DIR}/lua_render --frames 60)
 add_test(NAME physics_demo COMMAND nether_runtime ${PROJECT_SOURCE_DIR}/games/physics_demo --frames 120)
+add_test(NAME platformer_demo COMMAND nether_runtime ${PROJECT_SOURCE_DIR}/games/platformer_demo --frames 120)
 
 nether_add_test(fs_test fs_test.cpp)
 target_compile_definitions(fs_test PRIVATE NETHER_TEST_TMP_DIR="${CMAKE_CURRENT_BINARY_DIR}/fs_tmp/")
@@ -91,6 +95,7 @@ if(NETHER_LUAU_CHECK_EXE)
     set(nether_defs ${PROJECT_SOURCE_DIR}/engine/lua/types/nether.d.luau)
     add_test(NAME types_demo COMMAND ${NETHER_LUAU_CHECK_EXE} --definitions ${nether_defs} ${PROJECT_SOURCE_DIR}/games/lua_demo)
     add_test(NAME types_physics_demo COMMAND ${NETHER_LUAU_CHECK_EXE} --definitions ${nether_defs} ${PROJECT_SOURCE_DIR}/games/physics_demo)
+    add_test(NAME types_platformer_demo COMMAND ${NETHER_LUAU_CHECK_EXE} --definitions ${nether_defs} ${PROJECT_SOURCE_DIR}/games/platformer_demo)
     add_test(NAME types_demo_old_solver COMMAND ${NETHER_LUAU_CHECK_EXE} --definitions ${nether_defs} --solver=old ${PROJECT_SOURCE_DIR}/games/lua_demo)
     add_test(NAME types_good COMMAND ${NETHER_LUAU_CHECK_EXE} --definitions ${nether_defs} ${CMAKE_CURRENT_SOURCE_DIR}/luau_check/good)
     add_test(NAME types_good_old_solver COMMAND ${NETHER_LUAU_CHECK_EXE} --definitions ${nether_defs} --solver=old ${CMAKE_CURRENT_SOURCE_DIR}/luau_check/good)

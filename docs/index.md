@@ -46,6 +46,9 @@ platform that runs from any folder.
 - TrueType fonts, with a built-in default font.
 - Keyboard, mouse and 4 gamepads with action bindings, rumble and text input.
 - A software audio mixer: WAV and OGG sounds, buses, streamed music.
+- Collision and physics (Box2D): walls, characters that slide, step and land on
+  platforms, crates that tumble, callbacks when things touch.
+- Levels from Tiled and LDtk: tile layers, objects, properties, collision in one call.
 - A fixed-rate game tick, save data, a virtual file system with `.pak` archives and drop-in
   mods.
 - Hot reload of scripts, on-screen script errors, editor autocomplete and type checking

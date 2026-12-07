@@ -18,4 +18,5 @@
 #include "nether/input/input.h"
 #include "nether/audio/audio.h"
 #include "nether/physics/physics.h"
+#include "nether/tilemap/tilemap.h"
 #include "nether/app.h"

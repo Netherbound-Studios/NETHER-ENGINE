@@ -60,6 +60,8 @@ constexpr i32 kMaxPipelines      = 64;  // target formats x blend modes x effect
 constexpr u32 kInitialBufferSize = 64 * 1024;
 
 struct State {
+    Camera2D camera;             // the latest set_camera (valid while has_camera)
+    bool     has_camera = false;  // false: screen space
     SDL_GPUShader* vs = nullptr;
     SDL_GPUShader* fs = nullptr;
 
@@ -404,6 +406,8 @@ void end() {
 }
 
 void set_camera(const Camera2D& camera) {
+    g.camera     = camera;
+    g.has_camera = true;
     const f32 hw = static_cast<f32>(g.width) * 0.5f;
     const f32 hh = static_cast<f32>(g.height) * 0.5f;
     if (hw == 0.0f || hh == 0.0f) {
@@ -430,6 +434,7 @@ void set_effect(gfx::Effect effect, const f32* params, u32 param_count) {
 gfx::Effect effect() { return {g.effect}; }
 
 void set_screen_space() {
+    g.has_camera = false;
     if (g.width == 0 || g.height == 0) {
         push_matrix(Mat4::identity());
         return;
@@ -438,6 +443,19 @@ void set_screen_space() {
 }
 
 Vec2 target_size() { return {static_cast<f32>(g.width), static_cast<f32>(g.height)}; }
+
+Rect visible_rect() {
+    const f32 w = static_cast<f32>(g.width), h = static_cast<f32>(g.height);
+    if (!g.has_camera) return {0, 0, w, h};
+    const Vec2 corners[4] = {screen_to_world(g.camera, {0, 0}), screen_to_world(g.camera, {w, 0}),
+                             screen_to_world(g.camera, {w, h}), screen_to_world(g.camera, {0, h})};
+    Vec2 lo = corners[0], hi = corners[0];
+    for (const Vec2& c : corners) {
+        lo = {SDL_min(lo.x, c.x), SDL_min(lo.y, c.y)};
+        hi = {SDL_max(hi.x, c.x), SDL_max(hi.y, c.y)};
+    }
+    return {lo.x, lo.y, hi.x - lo.x, hi.y - lo.y};
+}
 
 Vec2 screen_to_world(const Camera2D& camera, Vec2 screen) {
     const Vec2 centered = screen - Vec2{static_cast<f32>(g.width) * 0.5f, static_cast<f32>(g.height) * 0.5f};

@@ -175,6 +175,24 @@ void fixed_update(void*) {   // each tick
 In C++ you call `physics::step` yourself (the Lua runtime does it after `nether.tick`).
 `physics::draw_debug()` inside a draw pass shows every body.
 
+## Tilemaps
+
+`nether/tilemap/tilemap.h` loads Tiled (`.tmj`) and LDtk (`.ldtk`) maps:
+
+```cpp
+tilemap::Map map = tilemap::load("maps/level1.tmj");
+tilemap::build_collision(map);               // physics bodies for solid tiles
+for (u32 i = 0; i < tilemap::object_count(map); ++i) {
+    const tilemap::Object& o = tilemap::object(map, i);
+    if (SDL_strcmp(o.type, "Coin") == 0) spawn_coin(o.x, o.y);
+}
+// in render, after draw::set_camera: only visible tiles are drawn
+tilemap::draw(map);
+```
+
+What counts as solid, and the supported editor features, are listed in the header and in
+the [Lua API reference](lua-api.md#nethertilemap).
+
 ## Native extensions
 
 Extensions expose C++ to Luau scripts as `nether.ext.<name>`: platform SDKs (Steam,

@@ -669,6 +669,77 @@ NETHER_TEST(physics_from_lua) {
     CHECK(physics::body_count() == 0);  // the VM's bodies go with it
 }
 
+// nether.tilemap from scripts: map data as tables, collision bodies that physics
+// callbacks, raycasts and queries see like the script's own bodies.
+NETHER_TEST(tilemap_from_lua) {
+    fs::set_asset_root(NETHER_TEST_DIR);
+    CHECK(lua::init());
+    CHECK(lua::run_string(R"(
+        local t, p = nether.tilemap, nether.physics
+        map = t.load("tilemaps/tiled_basic.tmj")
+        size_ok = (map.width == 128 and map.height == 96 and map.tile_w == 16 and map.columns == 8 and map.rows == 6) and 1 or 0
+        props_ok = (map.properties.music == "theme.ogg" and map.properties.gravity == 0.5) and 1 or 0
+        layers_ok = (#map.layers == 5 and map.layers[1].name == "Ground" and map.layers[4].kind == "objects"
+                     and map.layers[1].properties.collision == true) and 1 or 0
+        local spawn = map:find("spawn")
+        spawn_ok = (spawn and spawn.type == "Player" and spawn.shape == "point" and spawn.x == 24) and 1 or 0
+        coins = #map:objects_of("Coin")
+        coin_value = map:objects_of("Coin")[1].properties.value
+        zone_points = #map:find("zone").points
+        tile_ok = (map:tile("Solid", 7, 4) == 3 and map:tile("Ground", 0, 5) == 1) and 1 or 0
+        solid_ok = map:tile_properties(map:tile("Solid", 5, 3)).solid and 1 or 0
+        bodies = map:collide()
+        map:show_layer("Deco", false)
+        hidden = map:layer_visible("Deco") and 0 or 1
+        ok_layer, err_layer = pcall(function() map:draw_layer("Nope") end)
+        ok_load, err_load = pcall(function() t.load("tilemaps/missing.tmj") end)
+
+        hits = {}
+        player = p.body{ kind = "character", x = 40, y = 0, w = 8, h = 12, tag = "player" }
+        player.on_hit = function(other) table.insert(hits, other.tag or "?") end
+        local vy = 0
+        function nether.tick()
+            vy += 0.3
+            player:move(0, vy)
+            if player.on_ground then vy = 0 end
+        end
+    )"));
+    for (int i = 0; i < 60; ++i) CHECK(lua::tick(1.0f / 60.0f));
+    CHECK(lua::run_string(R"(
+        local p = nether.physics
+        landed = player.on_ground and 1 or 0
+        hit_ground = table.find(hits, "ground") and 1 or 0
+        local ray = p.raycast(40, 0, 40, 200)       -- straight down onto the platform
+        ray_ok = (ray and ray.body.tag == "ground" and ray.body.kind == "static") and 1 or 0
+        found = #p.query_rect(0, 76, 128, 20, "ground")   -- the bottom row
+        map:destroy()
+        after = p.count()                                  -- only the player is left
+    )"));
+    CHECK(global_number("size_ok") == 1.0);
+    CHECK(global_number("props_ok") == 1.0);
+    CHECK(global_number("layers_ok") == 1.0);
+    CHECK(global_number("spawn_ok") == 1.0);
+    CHECK(global_number("coins") == 1.0 && global_number("coin_value") == 5.0);
+    CHECK(global_number("zone_points") == 6.0);
+    CHECK(global_number("tile_ok") == 1.0 && global_number("solid_ok") == 1.0);
+    CHECK(global_number("bodies") == 8.0);
+    CHECK(global_number("hidden") == 1.0);
+    CHECK(global_number("landed") == 1.0);
+    CHECK(global_number("hit_ground") == 1.0);  // on_hit got a body object for a map body
+    CHECK(global_number("ray_ok") == 1.0);
+    CHECK(global_number("found") >= 1.0);
+    CHECK(global_number("after") == 1.0);
+    lua_State* L = lua::state();
+    lua_getglobal(L, "err_layer");
+    CHECK(SDL_strstr(lua_tostring(L, -1), "no layer named \"Nope\"") != nullptr);
+    lua_pop(L, 1);
+    lua_getglobal(L, "err_load");
+    CHECK(SDL_strstr(lua_tostring(L, -1), "cannot read") != nullptr);
+    lua_pop(L, 1);
+    lua::shutdown();
+    fs::set_asset_root(nullptr);
+}
+
 NETHER_TEST(no_leaks_after_shutdown) {
     const i64 before = mem::live_allocations();
     CHECK(lua::init());

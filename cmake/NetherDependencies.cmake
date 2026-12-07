@@ -92,6 +92,20 @@ FetchContent_Declare(box2d
 )
 FetchContent_MakeAvailable(box2d)
 
+# ---- yyjson (JSON: Tiled and LDtk maps) ---------------------------------------
+# C, MIT. Allocates through nether::mem (a yyjson_alc in tilemap.cpp).
+set(YYJSON_INSTALL      OFF CACHE BOOL "" FORCE)
+set(YYJSON_BUILD_TESTS  OFF CACHE BOOL "" FORCE)
+set(YYJSON_BUILD_MISC   OFF CACHE BOOL "" FORCE)
+set(YYJSON_BUILD_DOC    OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(yyjson
+    URL      https://github.com/ibireme/yyjson/archive/refs/tags/0.13.0.tar.gz
+    URL_HASH SHA256=34e0f62a2bc11ab20d601e8ca1cc2b2079503aa45119a19133d89d19b94a0fae
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+    SYSTEM
+)
+FetchContent_MakeAvailable(yyjson)
+
 # ---- Luau (scripting; used by nether::lua) ------------------------------------
 set(LUAU_BUILD_CLI   OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -151,6 +165,7 @@ set(_notice_entries
     "SDL 3 (zlib license)|${sdl3_SOURCE_DIR}/LICENSE.txt"
     "stb: stb_image, stb_truetype, stb_rect_pack, stb_vorbis (MIT / public domain)|${stb_SOURCE_DIR}/LICENSE"
     "Box2D (MIT license)|${box2d_SOURCE_DIR}/LICENSE"
+    "yyjson (MIT license)|${yyjson_SOURCE_DIR}/LICENSE"
     "Luau (MIT license)|${luau_SOURCE_DIR}/LICENSE.txt"
     "Lua (MIT license, Luau is derived from Lua 5.1)|${luau_SOURCE_DIR}/lua_LICENSE.txt"
     "ProggyClean font (MIT license)|${CMAKE_CURRENT_LIST_DIR}/licenses/ProggyClean.txt")
