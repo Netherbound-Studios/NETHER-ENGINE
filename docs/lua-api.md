@@ -509,6 +509,154 @@ Streams a track; the previous one fades out as the new one fades in. `options`: 
 ### nether.audio.set_master_volume(volume)
 ### nether.audio.master_volume() -> volume
 
+## nether.physics
+
+Collision and physics, built on [Box2D](https://box2d.org). Everything is in pixels with y
+pointing down, like drawing. Make **bodies**; there are three kinds:
+
+| `kind` | What it is | How it moves |
+|---|---|---|
+| `"static"` (default) | walls, floors, platforms, spikes | it doesn't |
+| `"character"` | the player, enemies, moving platforms | only with `body:move(dx, dy)`, which slides along walls, walks slopes and pushes crates |
+| `"physics"` | crates, balls, debris | on its own: falls, bounces, tumbles, gets pushed |
+
+```lua
+local p, input = nether.physics, nether.input
+local player, vy = nil, 0
+
+function nether.init()
+    p.body{ x = 0, y = 400, w = 640, h = 32 }                          -- the floor
+    p.body{ x = 300, y = 300, w = 96, h = 8, one_way = true }           -- jump up through it
+    p.body{ x = 400, y = 200, w = 24, h = 24, kind = "physics" }        -- a crate
+    p.body{ x = 200, y = 360, r = 8, sensor = true, tag = "coin" }      -- a coin
+    player = p.body{ x = 100, y = 300, w = 16, h = 24, kind = "character", tag = "player" }
+    player.on_hit = function(other)
+        if other.tag == "coin" then other:destroy() end
+    end
+    input.bind("left", "key:left", "pad:left")
+    input.bind("right", "key:right", "pad:right")
+    input.bind("jump", "key:space", "pad:south")
+end
+
+function nether.tick()
+    local dx = 0
+    if input.down("left") then dx -= 3 end
+    if input.down("right") then dx += 3 end
+    if input.pressed("jump") and player.on_ground then vy = -9 end
+    vy += 0.5                          -- gravity
+    player:move(dx, vy)
+    if player.on_ground or player.on_ceiling then vy = 0 end
+end
+
+function nether.draw()
+    p.draw_debug()                     -- outlines of every body
+end
+```
+
+The engine steps the simulation after every `nether.tick()` (at `tick_rate`), then calls
+`on_hit` / `on_leave`, so it's safe to destroy or create bodies inside them.
+
+### nether.physics.body(def) -> body
+Creates a body. All `def` fields are optional:
+- `kind`: `"static"` (default), `"character"` or `"physics"`.
+- `x`, `y`: the top-left corner. `w`, `h`: the size (default 16 x 16). Or `r` instead of
+  `w`/`h` for a circle of that radius (`x`, `y` is still the top-left of its bounds).
+- `tag`: a name for what it is (`"player"`, `"coin"`, `"spikes"`), used by callbacks,
+  `touching`, `ignore` and queries. Up to 63 different tags.
+- `sensor = true`: detects overlaps (`on_hit`, `touching`) but blocks nothing: coins,
+  checkpoints, water, triggers.
+- `one_way = true`: blocks only what comes from above (platforms you jump up through).
+- Characters: `step`: ledges up to this many pixels high are climbed automatically while
+  walking, like stairs (default: 30% of the height; `0` = never).
+- Physics bodies: `bounce` (0..1), `friction` (default 0.6, 0 = ice), `density` (mass per
+  area, default 1), `gravity_scale` (default 1, 0 = floats), `fixed_rotation = true` (never
+  tips over), `angle` (radians, clockwise; also for static ramps).
+
+### Body fields
+
+| Field | |
+|---|---|
+| `x`, `y` | top-left corner. Assigning teleports the body |
+| `cx`, `cy` | center (read-only) |
+| `w`, `h`, `r` | size, radius for circles (read-only) |
+| `angle` | radians, clockwise |
+| `vx`, `vy` | physics bodies: velocity in pixels/second. Characters and static bodies: plain fields for your own use (start at 0) |
+| `spin` | physics bodies: angular velocity, radians/second |
+| `on_ground`, `on_wall`, `on_ceiling` | characters: what the latest `move` ended up touching (read-only) |
+| `kind`, `tag`, `mass` | read-only |
+| `alive` | false once destroyed |
+| `on_hit` | set to `function(other)`: called when this body starts touching `other` |
+| `on_leave` | set to `function(other)`: called when they stop touching |
+
+Bodies are tables: add your own fields (`enemy.health = 3`).
+
+### Body methods
+
+`body:move(dx, dy) -> moved_x, moved_y`: characters only. Moves by up to `dx, dy` pixels,
+sliding along walls and floors, walking up and down slopes, stepping up low ledges (`step`),
+landing on one-way platforms from above and pushing physics bodies in the way. Then sets `on_ground`, `on_wall` and
+`on_ceiling`. Call it once per tick with your speed (gravity included):
+
+```lua
+vy += 0.5
+player:move(dx, vy)
+if player.on_ground then vy = 0 end
+```
+
+`body:touching(other) -> bool`: whether it touches `other`, a body or a tag
+(`player:touching("water")`).
+
+`body:touching_list() -> {body}`: everything it touches right now.
+
+`body:impulse(x, y)`: physics bodies: a kick (pixels/second times mass), e.g. an explosion.
+
+`body:force(x, y)`: physics bodies: a push for the next step (engines, wind).
+
+`body:ignore(tag)`: stops colliding with (and touching) every body with that tag; either
+side ignoring the other is enough. `enemy:ignore("enemy")` lets enemies pass through each
+other.
+
+`body:draw(color?)`: draws the body's shape, rotated (default: a color per kind).
+
+`body:sprite(texture, options?)`: draws a texture over the body: centered, sized and rotated
+with it. `options` as in `nether.graphics.sprite` (`sx`, `sy`, `sw`, `sh` for animation
+frames, `flip_x`, `color`...).
+
+`body:destroy()`: removes it from the world. The table stays (with `alive == false`), so
+other code holding it doesn't break.
+
+### nether.physics.raycast(x1, y1, x2, y2, tag?) -> hit
+The first body on the line from `x1, y1` to `x2, y2` (only bodies with `tag`, if given), or
+`nil`. `hit` has `body`, the point `x`, `y`, the surface normal `nx`, `ny` and `fraction`
+(0..1 along the line). For line of sight, lasers, ground checks.
+
+### nether.physics.query_rect(x, y, w, h, tag?) -> {body}
+Every body overlapping the rectangle (sensors included).
+
+### nether.physics.query_point(x, y, tag?) -> {body}
+Every body under the point: what's under the mouse cursor.
+
+### nether.physics.set_gravity(x, y)
+Gravity for physics bodies, in pixels/second² (default `0, 980`: down). `0, 0` for top-down
+games. Characters don't use it: their gravity is the `vy` you add.
+
+### nether.physics.gravity() -> x, y
+
+### nether.physics.set_scale(pixels_per_meter)
+How many pixels make a meter for the simulation's tuning (default 32: a 32 px crate behaves
+like a 1 m crate). Raise it if your sprites are large and physics feels floaty; set it
+before creating bodies.
+
+### nether.physics.draw_debug()
+Draws every body's outline inside `nether.draw`: static grey, characters green, physics
+orange, sensors yellow, one-way platforms with a blue top.
+
+### nether.physics.clear()
+Destroys every body: for switching levels.
+
+### nether.physics.count() -> number
+How many bodies exist.
+
 ## nether.window
 
 ### nether.window.set_fullscreen(on)

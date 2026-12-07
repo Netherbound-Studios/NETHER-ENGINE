@@ -93,7 +93,7 @@ void on_update(void*, f32 dt) {
 // Fixed-rate simulation step: nether.tick() runs config.tick_rate times per
 // second (60 by default) whatever the display refresh rate.
 void on_tick(void*) {
-    if (!g_rt.failed && lua::has_callback("tick") && !lua::call("tick")) g_rt.failed = true;
+    if (!g_rt.failed && !lua::tick(1.0f / g_rt.config.tick_rate)) g_rt.failed = true;
 }
 
 void draw_error_screen() {

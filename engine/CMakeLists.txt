@@ -16,6 +16,7 @@ add_library(nether_engine STATIC
     src/gfx/stb_truetype_impl.cpp
     src/gfx/texture.cpp
     src/input/input.cpp
+    src/physics/physics.cpp
 )
 add_library(nether::engine ALIAS nether_engine)
 
@@ -28,7 +29,7 @@ target_include_directories(nether_engine
 # directly for things the engine doesn't wrap yet.
 target_link_libraries(nether_engine
     PUBLIC  SDL3::SDL3-static
-    PRIVATE nether::options nether::stb
+    PRIVATE nether::options nether::stb box2d::box2d
 )
 
 target_compile_definitions(nether_engine PRIVATE

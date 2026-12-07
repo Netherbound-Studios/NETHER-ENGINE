@@ -561,6 +561,114 @@ NETHER_TEST(type_definitions_match_the_api) {
     lua::shutdown();
 }
 
+// A chunk loaded after another sets a global sees later changes to it (Luau would
+// otherwise freeze `counter.value` at the chunk's load time: see load_chunk).
+NETHER_TEST(globals_are_read_live_across_chunks) {
+    CHECK(lua::init());
+    CHECK(lua::run_string("counter = { value = 1 } score = 1"));
+    CHECK(lua::run_string(R"(
+        local before = counter.value
+        counter.value = 3
+        same_chunk = counter.value
+        function read_later() return score, counter.value end
+    )"));
+    CHECK(lua::run_string("score = 2 counter = { value = 99 } later_score, later_value = read_later()"));
+    CHECK(global_number("same_chunk") == 3.0);
+    CHECK(global_number("later_score") == 2.0);
+    CHECK(global_number("later_value") == 99.0);
+    // built-ins still resolve (and stay fast)
+    CHECK(lua::run_string("floor_ok = math.floor(2.7) == 2 and 1 or 0"));
+    CHECK(global_number("floor_ok") == 1.0);
+    lua::shutdown();
+}
+
+// nether.physics from scripts: body objects, fields, character movement, on_hit
+// callbacks after the tick, destroying inside a callback, queries, errors.
+NETHER_TEST(physics_from_lua) {
+    CHECK(lua::init());
+    CHECK(lua::run_string(R"(
+        local p = nether.physics
+        hits, leaves, coins = 0, 0, 0
+        floor = p.body{ x = 0, y = 400, w = 640, h = 32, tag = "floor" }
+        coin = p.body{ x = 140, y = 380, r = 6, sensor = true, tag = "coin" }
+        crate = p.body{ x = 500, y = 300, w = 20, h = 20, kind = "physics" }
+        player = p.body{ x = 100, y = 376, w = 16, h = 24, kind = "character", tag = "player" }
+        player.health = 3                       -- own fields
+        player.on_hit = function(other)
+            hits += 1
+            if other.tag == "coin" then coins += 1; other:destroy() end
+        end
+        player.on_leave = function() leaves += 1 end
+        player.vy = 0                           -- a character's vy is a plain field
+        function nether.tick()
+            player.vy += 0.5
+            player:move(3, player.vy)
+            if player.on_ground then player.vy = 0 end
+        end
+    )"));
+    for (int i = 0; i < 60; ++i) CHECK(lua::tick(1.0f / 60.0f));
+    CHECK(lua::run_string(R"(
+        local p = nether.physics
+        on_ground = player.on_ground and 1 or 0
+        player_x, player_y = player.x, player.y
+        coin_alive = coin.alive and 1 or 0
+        crate_y = crate.y
+        crate_vy = crate.vy
+        health = player.health
+        kind_ok = (player.kind == "character" and crate.kind == "physics") and 1 or 0
+        touching_floor = player:touching("floor") and player:touching(floor) and 1 or 0
+        local hit = p.raycast(300, 0, 300, 1000)  -- straight down onto the floor
+        ray_ok = (hit and hit.body == floor) and 1 or 0
+        query_count = #p.query_rect(0, 0, 640, 420)
+        body_count = p.count()
+        str = tostring(player)
+        player.x = 50                           -- teleports
+        teleported = player.x
+        ok_ro, err_ro = pcall(function() player.on_ground = true end)
+        ok_move, err_move = pcall(function() floor:move(1, 0) end)
+        ok_kind, err_kind = pcall(function() p.body{ kind = "dynamic" } end)
+    )"));
+    CHECK(global_number("on_ground") == 1.0);
+    CHECK(global_number("coins") == 1.0);
+    CHECK(global_number("hits") >= 2.0);  // the floor and the coin
+    CHECK(global_number("coin_alive") == 0.0);
+    CHECK(SDL_fabs(global_number("player_y") - 376.0) < 1.0);
+    CHECK(global_number("player_x") > 200.0);
+    CHECK(SDL_fabs(global_number("crate_y") - 380.0) < 1.5);  // fell onto the floor
+    CHECK(global_number("health") == 3.0);
+    CHECK(global_number("kind_ok") == 1.0);
+    CHECK(global_number("touching_floor") == 1.0);
+    CHECK(global_number("ray_ok") == 1.0);
+    CHECK(global_number("query_count") == 3.0);  // floor, crate, player (the coin is gone)
+    CHECK(global_number("body_count") == 3.0);
+    CHECK(SDL_fabs(global_number("teleported") - 50.0) < 0.01);
+    lua_State* L = lua::state();
+    lua_getglobal(L, "str");
+    CHECK(SDL_strcmp(lua_tostring(L, -1), "<character body \"player\">") == 0);
+    lua_pop(L, 1);
+    lua_getglobal(L, "err_move");
+    CHECK(SDL_strstr(lua_tostring(L, -1), "move() is for characters") != nullptr);
+    lua_pop(L, 1);
+    lua_getglobal(L, "err_kind");
+    CHECK(SDL_strstr(lua_tostring(L, -1), "kind must be") != nullptr);
+    lua_pop(L, 1);
+    lua_getglobal(L, "ok_ro");
+    CHECK(!lua_toboolean(L, -1));
+    lua_pop(L, 1);
+    // an error inside on_hit is a script error, reported by lua::tick
+    CHECK(lua::run_string(R"(
+        trap = nether.physics.body{ x = 60, y = 380, w = 10, h = 10, sensor = true, tag = "trap" }
+        player.on_hit = function(other) if other == trap then error("boom") end end
+        player.x = 55
+    )"));
+    bool failed = false;
+    for (int i = 0; i < 3 && !failed; ++i) failed = !lua::tick(1.0f / 60.0f);
+    CHECK(failed);
+    CHECK(error_contains("boom"));
+    lua::shutdown();
+    CHECK(physics::body_count() == 0);  // the VM's bodies go with it
+}
+
 NETHER_TEST(no_leaks_after_shutdown) {
     const i64 before = mem::live_allocations();
     CHECK(lua::init());

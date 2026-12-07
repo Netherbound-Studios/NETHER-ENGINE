@@ -1,7 +1,8 @@
 -- Type definitions of the NETHER Lua API, for editors (the Luau Language Server,
 -- luau-lsp) and `nether check`. `nether new` / `nether editor` put a copy in a game's
 -- .nether/ folder. Every function here is documented in docs/lua-api.md; lua_test
--- fails if one is missing from either.
+-- fails if one is missing from either. `export type`s (PhysicsBody, BodyDef, RayHit,
+-- BodyKind) can be named in game scripts: `local player: PhysicsBody`.
 
 type Color = number | { number }
 type Texture = number
@@ -160,6 +161,82 @@ type NetherAudio = {
     master_volume: () -> number,
 }
 
+export type BodyKind = "static" | "character" | "physics"
+
+export type BodyDef = {
+    kind: BodyKind?,
+    x: number?,
+    y: number?,
+    w: number?,
+    h: number?,
+    r: number?,
+    angle: number?,
+    tag: string?,
+    sensor: boolean?,
+    one_way: boolean?,
+    fixed_rotation: boolean?,
+    friction: number?,
+    bounce: number?,
+    density: number?,
+    gravity_scale: number?,
+    step: number?,
+}
+
+export type PhysicsBody = {
+    x: number,
+    y: number,
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    r: number?,
+    angle: number,
+    vx: number,
+    vy: number,
+    spin: number,
+    on_ground: boolean,
+    on_wall: boolean,
+    on_ceiling: boolean,
+    kind: BodyKind,
+    tag: string?,
+    mass: number,
+    alive: boolean,
+    on_hit: ((other: PhysicsBody) -> ())?,
+    on_leave: ((other: PhysicsBody) -> ())?,
+    move: (self: PhysicsBody, dx: number, dy: number) -> (number, number),
+    touching: (self: PhysicsBody, other: PhysicsBody | string) -> boolean,
+    touching_list: (self: PhysicsBody) -> { PhysicsBody },
+    impulse: (self: PhysicsBody, x: number, y: number) -> (),
+    force: (self: PhysicsBody, x: number, y: number) -> (),
+    ignore: (self: PhysicsBody, tag: string) -> (),
+    draw: (self: PhysicsBody, color: Color?) -> (),
+    sprite: (self: PhysicsBody, texture: Texture, options: SpriteOptions?) -> (),
+    destroy: (self: PhysicsBody) -> (),
+    [string]: any, -- your own fields
+}
+
+export type RayHit = {
+    body: PhysicsBody,
+    x: number,
+    y: number,
+    nx: number,
+    ny: number,
+    fraction: number,
+}
+
+type NetherPhysics = {
+    body: (def: BodyDef) -> PhysicsBody,
+    raycast: (x1: number, y1: number, x2: number, y2: number, tag: string?) -> RayHit?,
+    query_rect: (x: number, y: number, w: number, h: number, tag: string?) -> { PhysicsBody },
+    query_point: (x: number, y: number, tag: string?) -> { PhysicsBody },
+    set_gravity: (x: number, y: number) -> (),
+    gravity: () -> (number, number),
+    set_scale: (pixels_per_meter: number) -> (),
+    draw_debug: () -> (),
+    clear: () -> (),
+    count: () -> number,
+}
+
 type NetherWindow = {
     set_fullscreen: (on: boolean) -> (),
     is_fullscreen: () -> boolean,
@@ -200,6 +277,7 @@ declare nether: {
     graphics: NetherGraphics,
     input: NetherInput,
     audio: NetherAudio,
+    physics: NetherPhysics,
     window: NetherWindow,
     save: NetherSave,
     fs: NetherFs,

@@ -6,6 +6,7 @@ add_library(nether_lua STATIC
     src/lua_extension.cpp
     src/lua_graphics.cpp
     src/lua_input.cpp
+    src/lua_physics.cpp
     src/lua_system.cpp
 )
 add_library(nether::lua ALIAS nether_lua)
@@ -14,3 +15,6 @@ target_include_directories(nether_lua PUBLIC include PRIVATE src)
 target_link_libraries(nether_lua
     PUBLIC  nether::engine Luau.VM  # Luau.VM: extensions and C++ bindings use its C API
     PRIVATE nether::options Luau.Compiler)
+
+# physics.luau: the friendly nether.physics API (body objects, callbacks) over lua_physics.cpp
+nether_embed_file(nether_lua FILE ${CMAKE_CURRENT_SOURCE_DIR}/src/physics.luau SYMBOL nether_physics_luau)

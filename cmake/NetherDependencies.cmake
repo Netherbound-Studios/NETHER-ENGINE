@@ -75,6 +75,23 @@ if(NETHER_SHADER_EFFECTS AND NETHER_SHADERS_MSL)
     endforeach()
 endif()
 
+# ---- Box2D v3 (nether::physics: collision and physics) ------------------------
+# C17, MIT. Its memory goes through nether::mem (b2SetAllocator in physics.cpp).
+set(BOX2D_SAMPLES           OFF CACHE BOOL "" FORCE)
+set(BOX2D_UNIT_TESTS        OFF CACHE BOOL "" FORCE)
+set(BOX2D_BENCHMARKS        OFF CACHE BOOL "" FORCE)
+set(BOX2D_DOCS              OFF CACHE BOOL "" FORCE)
+set(BOX2D_VALIDATE          OFF CACHE BOOL "" FORCE)
+set(BOX2D_PROFILE           OFF CACHE BOOL "" FORCE)
+set(BOX2D_SANITIZE          OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(box2d
+    URL      https://github.com/erincatto/box2d/archive/refs/tags/v3.2.0.tar.gz
+    URL_HASH SHA256=ffec747b27a2267016f8d0240d658c82d187fb2271fa0f69fcbe53fbc067180d
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+    SYSTEM
+)
+FetchContent_MakeAvailable(box2d)
+
 # ---- Luau (scripting; used by nether::lua) ------------------------------------
 set(LUAU_BUILD_CLI   OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -133,6 +150,7 @@ set(_notice_entries
     "NETHER Engine (zlib license)|${CMAKE_CURRENT_LIST_DIR}/../LICENSE"
     "SDL 3 (zlib license)|${sdl3_SOURCE_DIR}/LICENSE.txt"
     "stb: stb_image, stb_truetype, stb_rect_pack, stb_vorbis (MIT / public domain)|${stb_SOURCE_DIR}/LICENSE"
+    "Box2D (MIT license)|${box2d_SOURCE_DIR}/LICENSE"
     "Luau (MIT license)|${luau_SOURCE_DIR}/LICENSE.txt"
     "Lua (MIT license, Luau is derived from Lua 5.1)|${luau_SOURCE_DIR}/lua_LICENSE.txt"
     "ProggyClean font (MIT license)|${CMAKE_CURRENT_LIST_DIR}/licenses/ProggyClean.txt")

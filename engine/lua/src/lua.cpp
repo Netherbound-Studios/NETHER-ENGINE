@@ -14,6 +14,9 @@ namespace {
 lua_State* g_main       = nullptr;  // the VM
 lua_State* g_game       = nullptr;  // sandboxed thread all game code runs on
 int        g_thread_ref = LUA_NOREF;
+// The environment game chunks are *loaded* against (see load_chunk): the built-ins
+// and nether, without the game's own globals.
+int g_load_env_ref = LUA_NOREF;
 char       g_error[8192] = {};
 
 void set_error(const char* message) {
@@ -100,22 +103,49 @@ int load_chunk(lua_State* L, const u8* data, usize size, const char* chunk_name)
     char name[512];
     SDL_snprintf(name, sizeof(name), "@%s", chunk_name);
 
+    // Game chunks load with the thread's globals switched to g_load_env_ref, then run
+    // with the game's globals. Luau resolves a chunk's global reads ("imports":
+    // `score`, `counter.value`) once, at load time, against the thread's globals when
+    // the environment is "safe" (needed for fast math/string calls), and keeps what
+    // it found. Loading against an environment without the game's own globals means
+    // only the built-ins and nether are resolved early: the game's globals are read
+    // live, so a module sees what other modules assign later. (luau_load can't
+    // longjmp, so the globals are always switched back.)
+    const bool game_chunk = g_load_env_ref != LUA_NOREF && lua_mainthread(L) == g_main;
+    if (game_chunk) {
+        lua_pushvalue(L, LUA_GLOBALSINDEX);  // the game's globals, restored below
+        lua_getref(L, g_load_env_ref);
+        lua_replace(L, LUA_GLOBALSINDEX);
+    }
+
+    int status;
     if (is_bytecode(data, size)) {
-        return luau_load(L, name, reinterpret_cast<const char*>(data) + kSignatureSize, size - kSignatureSize, 0);
+        status = luau_load(L, name, reinterpret_cast<const char*>(data) + kSignatureSize, size - kSignatureSize, 0);
+    } else {
+        // Skip a UTF-8 byte order mark.
+        if (size >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) {
+            data += 3;
+            size -= 3;
+        }
+        size_t bytecode_size = 0;
+        char*  bytecode = luau_compile(reinterpret_cast<const char*>(data), size, nullptr, &bytecode_size);
+        if (bytecode) {
+            status = luau_load(L, name, bytecode, bytecode_size, 0);  // compile errors surface here
+            free(bytecode);
+        } else {
+            lua_pushstring(L, "out of memory compiling script");
+            status = 1;
+        }
     }
-    // Skip a UTF-8 byte order mark.
-    if (size >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) {
-        data += 3;
-        size -= 3;
+    if (game_chunk) {  // stack: game globals, function (or error)
+        lua_pushvalue(L, -2);
+        lua_replace(L, LUA_GLOBALSINDEX);
+        if (status == 0) {
+            lua_pushvalue(L, -2);
+            lua_setfenv(L, -2);  // runs with the game's globals
+        }
+        lua_remove(L, -2);
     }
-    size_t bytecode_size = 0;
-    char*  bytecode = luau_compile(reinterpret_cast<const char*>(data), size, nullptr, &bytecode_size);
-    if (!bytecode) {
-        lua_pushstring(L, "out of memory compiling script");
-        return 1;
-    }
-    const int status = luau_load(L, name, bytecode, bytecode_size, 0);  // compile errors surface here
-    free(bytecode);
     return status;
 }
 
@@ -151,7 +181,24 @@ bool init() {
     detail::open_input(g_game);
     detail::open_audio(g_game);
     detail::open_system(g_game);
+    detail::open_physics(g_game);
     detail::open_extensions(g_game);
+
+    // the load environment: nether + (through __index) the built-ins, read-only
+    lua_newtable(g_game);
+    lua_getglobal(g_game, "nether");
+    lua_setfield(g_game, -2, "nether");
+    lua_newtable(g_game);
+    lua_getmetatable(g_game, LUA_GLOBALSINDEX);  // the sandbox proxy's metatable
+    lua_getfield(g_game, -1, "__index");          // -> the built-in globals
+    lua_remove(g_game, -2);
+    lua_setfield(g_game, -2, "__index");
+    lua_setmetatable(g_game, -2);
+    lua_setreadonly(g_game, -1, true);
+    lua_setsafeenv(g_game, -1, true);
+    g_load_env_ref = lua_ref(g_game, -1);
+    lua_pop(g_game, 1);
+
     clear_error();
     return true;
 }
@@ -159,6 +206,7 @@ bool init() {
 void shutdown() {
     if (!g_main) return;
     lua_unref(g_main, g_thread_ref);
+    g_load_env_ref = LUA_NOREF;  // freed with the VM
     lua_close(g_main);
     g_main       = nullptr;
     g_game       = nullptr;
@@ -166,6 +214,7 @@ void shutdown() {
     detail::release_graphics();
     detail::release_audio();
     detail::release_system();
+    detail::release_physics();
 }
 
 bool initialized() { return g_main != nullptr; }
@@ -227,6 +276,15 @@ bool call(const char* name) {
 bool call(const char* name, f64 arg) {
     if (!push_callback(name)) return true;
     lua_pushnumber(g_game, arg);
+    return protected_call(g_game, 1, 0);
+}
+
+bool tick(f32 dt) {
+    if (!g_game) return false;
+    if (!call("tick")) return false;
+    // then the physics step, whose on_hit/on_leave callbacks are script code too
+    if (!detail::push_physics_step(g_game)) return true;
+    lua_pushnumber(g_game, dt);
     return protected_call(g_game, 1, 0);
 }
 

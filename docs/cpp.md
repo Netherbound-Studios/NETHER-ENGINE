@@ -150,6 +150,31 @@ The engine is written "C-ish" for console portability: no exceptions or RTTI, ha
 instead of pointers, and all platform access through SDL. Your game code doesn't have to
 follow those rules, but anything you want to run on consoles should.
 
+## Collision and physics
+
+`nether/physics/physics.h` is the same system as `nether.physics` in Lua, with handles:
+
+```cpp
+physics::create({.x = 0, .y = 400, .w = 640, .h = 32, .tag = "floor"});
+physics::Body player = physics::create({.kind = physics::Kind::Character,
+                                        .x = 100, .y = 300, .w = 16, .h = 24, .tag = "player"});
+
+void fixed_update(void*) {   // each tick
+    vy += 0.5f;
+    physics::MoveResult r = physics::move(player, {dx, vy});
+    if (r.on_ground) vy = 0;
+    physics::step(1.0f / 60.0f);
+    for (const physics::Contact& c : physics::contacts()) {
+        if (c.self == player && c.began && SDL_strcmp(physics::tag(c.other), "coin") == 0) {
+            physics::destroy(c.other);
+        }
+    }
+}
+```
+
+In C++ you call `physics::step` yourself (the Lua runtime does it after `nether.tick`).
+`physics::draw_debug()` inside a draw pass shows every body.
+
 ## Native extensions
 
 Extensions expose C++ to Luau scripts as `nether.ext.<name>`: platform SDKs (Steam,

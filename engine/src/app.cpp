@@ -7,6 +7,7 @@
 #include "nether/core/log.h"
 #include "nether/core/memory.h"
 #include "nether/core/save.h"
+#include "nether/physics/physics.h"
 
 #include <SDL3/SDL.h>
 
@@ -192,6 +193,7 @@ void app_quit(SDL_AppResult result) {
     if (g_app.game_started && g_app.config.shutdown) {
         g_app.config.shutdown(g_app.config.user);
     }
+    physics::detail::shutdown();
     audio::detail::shutdown();
     input::detail::shutdown();
     gfx::detail::shutdown();

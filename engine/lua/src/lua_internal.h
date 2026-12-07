@@ -22,6 +22,9 @@ void open_input(lua_State* L);     // nether.input
 void open_audio(lua_State* L);     // nether.audio
 void open_system(lua_State* L);    // nether.window, nether.save, nether.dev, tick queries
 void open_extensions(lua_State* L);  // nether.ext.<name> for each active extension
+void open_physics(lua_State* L);     // nether.physics (physics.luau over lua_physics.cpp)
+bool push_physics_step(lua_State* L);  // pushes physics.luau's step(dt); false: nothing to step
+void release_physics();
 void release_graphics();  // frees textures and fonts scripts loaded, resets state
 void release_audio();     // frees sounds scripts loaded, stops their voices
 void release_system();

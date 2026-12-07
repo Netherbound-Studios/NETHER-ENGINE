@@ -7,8 +7,18 @@ change the API). A release's notes on GitHub are its section below.
 ## [Unreleased]
 
 ### Added
+- `nether.physics` (and `nether::physics` in C++): collision and physics on Box2D v3, in
+  pixels. Static bodies, characters (`body:move` slides along walls, walks slopes, steps up
+  ledges, lands on one-way platforms, pushes crates; `on_ground`/`on_wall`/`on_ceiling`) and
+  physics bodies (gravity, bounce, impulses). Tags, sensors, `on_hit`/`on_leave` callbacks,
+  `touching`, raycasts and area queries, a debug view. Example: `games/physics_demo`.
 - Linux: x86_64 and arm64 builds (glibc 2.35+: Ubuntu 22.04+, Steam Deck), runtime
   downloads and the install script; games link the C++ runtime statically.
+
+### Fixed
+- A script module read the values other modules' globals had when it was loaded, not their
+  current values (`require`d code saw `score = 1` after main set it to 2). Globals are now
+  always read live; built-in calls stay as fast as before.
 
 ### Changed
 - `nether update` (and the install scripts) say the latest version is already installed

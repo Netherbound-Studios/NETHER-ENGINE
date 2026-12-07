@@ -17,4 +17,5 @@
 #include "nether/gfx/effect.h"
 #include "nether/input/input.h"
 #include "nether/audio/audio.h"
+#include "nether/physics/physics.h"
 #include "nether/app.h"

@@ -47,6 +47,10 @@ bool run_buffer(const void* data, usize size, const char* chunk_name);
 // script error (see last_error); a missing callback is not an error.
 bool call(const char* name);
 bool call(const char* name, f64 arg);
+
+// One fixed tick: nether.tick(), then the physics step (nether.physics) with its
+// on_hit/on_leave callbacks. dt: seconds per tick. False on a script error.
+bool tick(f32 dt);
 bool has_callback(const char* name);
 
 // The last script error: message plus stack traceback, or "" if none.
