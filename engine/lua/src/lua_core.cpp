@@ -166,7 +166,7 @@ void open_core(lua_State* L) {
         {nullptr, nullptr},
     };
     push_library(L, kFunctions);
-    lua_pushstring(L, "0.1.0");
+    lua_pushstring(L, NETHER_VERSION);  // project(VERSION), from engine/lua/CMakeLists.txt
     lua_setfield(L, -2, "version");
     lua_setglobal(L, "nether");
 }

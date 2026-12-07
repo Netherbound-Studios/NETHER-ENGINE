@@ -22,3 +22,5 @@ target_link_libraries(nether_lua
 nether_embed_file(nether_lua FILE ${CMAKE_CURRENT_SOURCE_DIR}/src/physics.luau SYMBOL nether_physics_luau)
 nether_embed_file(nether_lua FILE ${CMAKE_CURRENT_SOURCE_DIR}/src/tilemap.luau SYMBOL nether_tilemap_luau)
 nether_embed_file(nether_lua FILE ${CMAKE_CURRENT_SOURCE_DIR}/src/animation.luau SYMBOL nether_animation_luau)
+# nether.version: the engine's version string
+target_compile_definitions(nether_lua PRIVATE NETHER_VERSION="${PROJECT_VERSION}")

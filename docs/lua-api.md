@@ -81,7 +81,7 @@ A script error stops the callbacks and shows the error on screen; fix it and pre
 ## nether
 
 ### nether.version
-The runtime's version, a string such as `"0.1.0"`.
+The runtime's version, a string such as `"0.3.5"`.
 
 ### nether.time() -> seconds
 Seconds since the game started.

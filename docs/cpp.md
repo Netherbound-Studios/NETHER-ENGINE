@@ -59,7 +59,7 @@ project(MyGame VERSION 1.0.0 LANGUAGES C CXX)
 include(FetchContent)
 FetchContent_Declare(NetherEngine
     GIT_REPOSITORY https://github.com/Netherbound-Studios/NETHER-ENGINE.git
-    GIT_TAG        v0.1.0)
+    GIT_TAG        v0.3.5)
 FetchContent_MakeAvailable(NetherEngine)
 nether_project_defaults()
 
