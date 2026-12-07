@@ -106,6 +106,30 @@ FetchContent_Declare(yyjson
 )
 FetchContent_MakeAvailable(yyjson)
 
+# ---- Dear ImGui (development tools only: nether::devui, linked by the `nether` dev
+# command, never by nether_player or shipped games). Core + the SDL3 platform backend;
+# the renderer is ours (engine/devui, SDL_GPU with the engine's sprite shaders), so no
+# prebuilt shader blobs come in.
+FetchContent_Declare(imgui
+    URL      https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.tar.gz
+    URL_HASH SHA256=ab054563b427b32d3096a1bd975813d355aaabecfeb537f13cfda9d1dedfe2af
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+)
+FetchContent_MakeAvailable(imgui)
+add_library(nether_imgui STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp)
+target_include_directories(nether_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+target_compile_definitions(nether_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
+target_link_libraries(nether_imgui PUBLIC SDL3::SDL3-static)
+set_target_properties(nether_imgui PROPERTIES EXCLUDE_FROM_ALL ON)
+if(NETHER_STATIC_CRT)
+    set_target_properties(nether_imgui PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 # ---- Luau (scripting; used by nether::lua) ------------------------------------
 set(LUAU_BUILD_CLI   OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -166,6 +190,7 @@ set(_notice_entries
     "stb: stb_image, stb_truetype, stb_rect_pack, stb_vorbis (MIT / public domain)|${stb_SOURCE_DIR}/LICENSE"
     "Box2D (MIT license)|${box2d_SOURCE_DIR}/LICENSE"
     "yyjson (MIT license)|${yyjson_SOURCE_DIR}/LICENSE"
+    "Dear ImGui (MIT license, in the nether developer tool only)|${imgui_SOURCE_DIR}/LICENSE.txt"
     "Luau (MIT license)|${luau_SOURCE_DIR}/LICENSE.txt"
     "Lua (MIT license, Luau is derived from Lua 5.1)|${luau_SOURCE_DIR}/lua_LICENSE.txt"
     "ProggyClean font (MIT license)|${CMAKE_CURRENT_LIST_DIR}/licenses/ProggyClean.txt")

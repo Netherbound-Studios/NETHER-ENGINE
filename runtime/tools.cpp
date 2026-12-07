@@ -46,6 +46,8 @@ constexpr const char* kUsage =
     "      --out <dir>              where to put it (default: dist)\n"
     "      --exclude <suffix>       leave out files whose path ends with <suffix> (repeatable)\n"
     "  nether check <folder>        type-check the scripts against the NETHER API (--strict: strict mode)\n"
+    "  nether animate <image.png>   the animation editor: frames, speed, looping, preview;\n"
+    "                               saves <image>.anim.json (also opens .anim.json files)\n"
     "  nether editor <folder>       set up VS Code (Luau Language Server) for the game: autocomplete\n"
     "                               and type checking of the nether API (nether new does this too)\n"
     "  nether update [version]      install the latest NETHER (or that version); needs an install\n"

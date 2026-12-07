@@ -24,6 +24,14 @@ change the API). A release's notes on GitHub are its section below.
   `.anim.json` or Aseprite's JSON export (tags in every direction, per-frame durations,
   trimmed frames). Players advance by themselves each frame; `play`, `draw` with flips,
   scale, rotation around the sheet's origin; `on_end` for one-shot animations.
+- `nether animate <image.png>`: an animation editor (Dear ImGui) to set the frame grid
+  and origin, click frames into named animations, set speed, looping and per-frame
+  durations, and preview them; it writes the sheet's `.anim.json`.
+- `nether::devui`: Dear ImGui for development tools, on SDL_GPU with the engine's own
+  shaders (only in the `nether` command, never in shipped games).
+
+### Fixed
+- `tilemap_test` relied on C++ argument evaluation order (failed with MSVC).
 - Linux: x86_64 and arm64 builds (glibc 2.35+: Ubuntu 22.04+, Steam Deck), runtime
   downloads and the install script; games link the C++ runtime statically.
 

@@ -24,8 +24,8 @@ elseif(UNIX)
 else()
     set(_exe_resources exe_resources_none.cpp exe_layout_flat.cpp)
 endif()
-nether_add_game(nether_runtime SOURCES main.cpp tools.cpp tools.h exe_resources.h ${_exe_resources} PRODUCT "NETHER Runtime" VERSION ${PROJECT_VERSION})
-target_link_libraries(nether_runtime PRIVATE nether::lua)
+nether_add_game(nether_runtime SOURCES main.cpp tools.cpp tools.h animate.cpp exe_resources.h ${_exe_resources} PRODUCT "NETHER Runtime" VERSION ${PROJECT_VERSION})
+target_link_libraries(nether_runtime PRIVATE nether::lua nether::devui yyjson)  # devui: `nether animate`
 nether_link_extensions(nether_runtime)
 target_include_directories(nether_runtime PRIVATE ${PROJECT_SOURCE_DIR}/engine/src/core)  # pak_format.h
 # NETHER_REPO: the GitHub repo whose releases `nether update` installs (forks change it)

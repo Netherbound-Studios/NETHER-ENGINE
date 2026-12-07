@@ -53,7 +53,9 @@ NETHER_TEST(tiled_map_layers_and_properties) {
     CHECK(tilemap::tile_at(map, layer(map, "Solid"), 7, 4) == 3);
     CHECK(tilemap::tile_at(map, layer(map, "Solid"), 99, 0) == 0);
     CHECK(tilemap::tile_properties(map, 2, &n) && n == 1);  // solid
-    const tilemap::Property* tag = tilemap::find_property(tilemap::tile_properties(map, 5, &n), n, "tag");
+    // (the list first: argument evaluation order is unspecified, MSVC reads n before it's set)
+    const tilemap::Property* spikes = tilemap::tile_properties(map, 5, &n);
+    const tilemap::Property* tag    = tilemap::find_property(spikes, n, "tag");
     CHECK(tag && SDL_strcmp(tag->string, "spikes") == 0);
     CHECK(!tilemap::tile_properties(map, 1, &n) && n == 0);
 
@@ -143,7 +145,8 @@ NETHER_TEST(ldtk_level) {
     CHECK(tilemap::layer_kind(map, 0) == tilemap::LayerKind::IntGrid);
     CHECK(tilemap::layer_kind(map, 2) == tilemap::LayerKind::Objects);
     u32 n = 0;
-    const tilemap::Property* title = tilemap::find_property(tilemap::properties(map, &n), n, "title");
+    const tilemap::Property* level_props = tilemap::properties(map, &n);
+    const tilemap::Property* title       = tilemap::find_property(level_props, n, "title");
     CHECK(title && SDL_strcmp(title->string, "First steps") == 0);
     CHECK(tilemap::tile_at(map, 0, 0, 5) == 1);
     CHECK(tilemap::tile_at(map, 0, 4, 3) == 2);

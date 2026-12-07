@@ -56,6 +56,9 @@ include(NetherPackage)      # nether_package(): dist folder + zip
 add_subdirectory(engine)
 add_subdirectory(engine/lua)
 if(NETHER_BUILD_RUNTIME OR NETHER_BUILD_TESTS)
+    add_subdirectory(engine/devui)  # dev tools (ImGui): only the nether dev command links it
+endif()
+if(NETHER_BUILD_RUNTIME OR NETHER_BUILD_TESTS)
     add_subdirectory(runtime)
 endif()
 

@@ -98,6 +98,17 @@ Split your code into modules: `require("enemies")` loads `enemies.luau`,
 The language is [Luau](https://luau.org): Lua 5.1 plus optional types, `+=`, string
 interpolation (`` `score: {score}` ``) and more. If you know Lua, you know it.
 
+## Animating sprites
+
+```
+nether animate mygame/gfx/hero.png
+```
+
+opens NETHER's animation editor on a sprite sheet: set the frame size, click frames into
+named animations (run, jump...), set their speed and looping, watch the preview, and save
+(Ctrl+S, or just close it). It writes `mygame/gfx/hero.anim.json`, which your game loads
+with `nether.animation.load("gfx/hero.anim.json")`. Aseprite's JSON export works too.
+
 ## Editor setup
 
 Use [VS Code](https://code.visualstudio.com) with the *Luau Language Server* extension

@@ -159,6 +159,11 @@ bool choose_game_folder(const char* arg) {
 
 AppConfig nether_main(int argc, char** argv) {
 #if NETHER_RUNTIME_TOOLS
+    if (argc >= 2 && SDL_strcmp(argv[1], "animate") == 0) {  // a tool with a window
+        AppConfig cfg;
+        animate_config(argc, argv, cfg);
+        return cfg;
+    }
     const int tool_result = run_tool(argc, argv);
     if (tool_result >= 0) {
         AppConfig cfg;

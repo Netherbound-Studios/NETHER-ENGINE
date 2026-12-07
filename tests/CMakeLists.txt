@@ -38,6 +38,10 @@ add_test(NAME lua_demo COMMAND nether_runtime ${PROJECT_SOURCE_DIR}/games/lua_de
 add_test(NAME lua_render COMMAND nether_runtime ${CMAKE_CURRENT_SOURCE_DIR}/lua_render --frames 60)
 add_test(NAME physics_demo COMMAND nether_runtime ${PROJECT_SOURCE_DIR}/games/physics_demo --frames 120)
 add_test(NAME platformer_demo COMMAND nether_runtime ${PROJECT_SOURCE_DIR}/games/platformer_demo --frames 120)
+# the animation editor (ImGui): opens, draws, quits; and writes back what it reads
+add_test(NAME animate_smoke COMMAND nether_runtime animate ${CMAKE_CURRENT_SOURCE_DIR}/anim/hero.anim.json --frames 10)
+add_test(NAME animate_roundtrip COMMAND ${CMAKE_COMMAND} -DNETHER=$<TARGET_FILE:nether_runtime>
+    -DSRC=${CMAKE_CURRENT_SOURCE_DIR} -DTMP=${CMAKE_CURRENT_BINARY_DIR}/animate_tmp -P ${CMAKE_CURRENT_SOURCE_DIR}/animate_roundtrip.cmake)
 
 nether_add_test(fs_test fs_test.cpp)
 target_compile_definitions(fs_test PRIVATE NETHER_TEST_TMP_DIR="${CMAKE_CURRENT_BINARY_DIR}/fs_tmp/")

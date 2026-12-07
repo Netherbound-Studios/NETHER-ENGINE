@@ -50,7 +50,7 @@ jobs:
       # CI machines have no GPU: tests that open a window are left out (render_test
       # skips itself). Run the full suite locally after renderer changes.
       - name: Test
-        run: ctest --test-dir build/vs2022 -C Release --output-on-failure -E "lua_demo|lua_render|ext_game|runtime_new_runs|runtime_packaged_runs"
+        run: ctest --test-dir build/vs2022 -C Release --output-on-failure -E "lua_demo|lua_render|ext_game|runtime_new_runs|runtime_packaged_runs|animate_smoke|animate_roundtrip"
 
       - name: Package the runtime
         run: cmake --build --preset vs-release --target package_runtime
@@ -97,7 +97,7 @@ jobs:
         run: cmake --build --preset ninja-release
 
       - name: Test
-        run: ctest --test-dir build/ninja -C Release --output-on-failure -E "lua_demo|lua_render|ext_game|runtime_new_runs|runtime_packaged_runs"
+        run: ctest --test-dir build/ninja -C Release --output-on-failure -E "lua_demo|lua_render|ext_game|runtime_new_runs|runtime_packaged_runs|animate_smoke|animate_roundtrip"
 
       - name: Check the binaries are universal
         run: |
