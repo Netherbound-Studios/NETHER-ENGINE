@@ -2,7 +2,8 @@
 -- luau-lsp) and `nether check`. `nether new` / `nether editor` put a copy in a game's
 -- .nether/ folder. Every function here is documented in docs/lua-api.md; lua_test
 -- fails if one is missing from either. `export type`s (PhysicsBody, BodyDef, RayHit,
--- BodyKind, TileMap, MapObject, MapLayer, CollideOptions) can be named in game scripts:
+-- BodyKind, TileMap, MapObject, MapLayer, CollideOptions, AnimationSheet, Animation,
+-- DrawFrameOptions) can be named in game scripts:
 -- `local player: PhysicsBody`.
 
 type Color = number | { number }
@@ -160,6 +161,45 @@ type NetherAudio = {
     bus_volume: (bus: Bus) -> number,
     set_master_volume: (volume: number) -> (),
     master_volume: () -> number,
+}
+
+export type DrawFrameOptions = {
+    flip_x: boolean?,
+    flip_y: boolean?,
+    scale: number?,
+    scale_x: number?,
+    scale_y: number?,
+    rotation: number?,
+    color: Color?,
+}
+
+export type Animation = {
+    animation: string?,
+    frame: number,
+    length: number,
+    time: number,
+    finished: boolean,
+    speed: number,
+    paused: boolean,
+    sheet: AnimationSheet,
+    on_end: ((name: string) -> ())?,
+    play: (self: Animation, name: string, restart: boolean?) -> (),
+    draw: (self: Animation, x: number, y: number, options: DrawFrameOptions?) -> (),
+    restart: (self: Animation) -> (),
+}
+
+export type AnimationSheet = {
+    width: number,
+    height: number,
+    animations: { string },
+    player: (self: AnimationSheet, name: string?) -> Animation,
+    duration: (self: AnimationSheet, name: string) -> number,
+    draw_frame: (self: AnimationSheet, frame: number, x: number, y: number, options: DrawFrameOptions?) -> (),
+    destroy: (self: AnimationSheet) -> (),
+}
+
+type NetherAnimation = {
+    load: (path: string) -> AnimationSheet,
 }
 
 export type BodyKind = "static" | "character" | "physics"
@@ -335,6 +375,7 @@ declare nether: {
     graphics: NetherGraphics,
     input: NetherInput,
     audio: NetherAudio,
+    animation: NetherAnimation,
     physics: NetherPhysics,
     tilemap: NetherTilemap,
     window: NetherWindow,

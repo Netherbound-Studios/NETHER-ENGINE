@@ -15,6 +15,7 @@
 #include "nether/gfx/font.h"
 #include "nether/gfx/draw.h"
 #include "nether/gfx/effect.h"
+#include "nether/gfx/animation.h"
 #include "nether/input/input.h"
 #include "nether/audio/audio.h"
 #include "nether/physics/physics.h"

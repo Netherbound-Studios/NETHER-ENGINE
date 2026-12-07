@@ -9,6 +9,7 @@
 #include "nether/core/save.h"
 #include "nether/physics/physics.h"
 #include "nether/tilemap/tilemap.h"
+#include "nether/gfx/animation.h"
 
 #include <SDL3/SDL.h>
 
@@ -194,6 +195,7 @@ void app_quit(SDL_AppResult result) {
     if (g_app.game_started && g_app.config.shutdown) {
         g_app.config.shutdown(g_app.config.user);
     }
+    animation::detail::shutdown();
     tilemap::detail::shutdown();  // before physics: maps own collision bodies
     physics::detail::shutdown();
     audio::detail::shutdown();

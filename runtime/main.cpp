@@ -83,7 +83,7 @@ void on_update(void*, f32 dt) {
         start_scripts();
     }
     lua::extensions_update(dt);
-    if (!g_rt.failed && !lua::call("update", static_cast<f64>(dt))) g_rt.failed = true;
+    if (!g_rt.failed && !lua::update(dt)) g_rt.failed = true;
 
     if (g_rt.frames_limit && nether::frame_index() + 1 >= g_rt.frames_limit) {
         request_quit(g_rt.failed);

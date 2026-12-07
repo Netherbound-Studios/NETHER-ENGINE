@@ -1,0 +1,55 @@
+{
+ "image": "../tilemaps/tiles.png",
+ "frame_width": 16,
+ "frame_height": 16,
+ "columns": 4,
+ "rows": 2,
+ "origin": [
+  0.5,
+  1
+ ],
+ "animations": [
+  {
+   "name": "idle",
+   "frames": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "fps": 10,
+   "loop": "loop"
+  },
+  {
+   "name": "jump",
+   "frames": [
+    4,
+    5
+   ],
+   "durations": [
+    50,
+    150
+   ],
+   "loop": "once"
+  },
+  {
+   "name": "wave",
+   "frames": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "fps": 10,
+   "loop": "pingpong"
+  },
+  {
+   "name": "half",
+   "frames": [
+    7
+   ],
+   "fps": 1,
+   "loop": "loop"
+  }
+ ]
+}

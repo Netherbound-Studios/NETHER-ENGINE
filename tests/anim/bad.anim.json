@@ -1,0 +1,1 @@
+{"image": "../tilemaps/tiles.png", "frame_width": 16, "frame_height": 16, "columns": 4, "rows": 2, "origin": [0.5, 1], "animations": [{"name": "oops", "frames": [99], "fps": 10}]}

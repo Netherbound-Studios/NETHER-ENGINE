@@ -20,6 +20,10 @@ change the API). A release's notes on GitHub are its section below.
   `map:collide()` for physics (solid/one-way/sensor tiles merged into few bodies), objects
   for spawning. Example: `games/platformer_demo` (a level you can open in Tiled).
 - `draw::visible_rect()`: the world area the current pass shows.
+- `nether.animation` (and `nether::animation`): sprite-sheet animations from NETHER's
+  `.anim.json` or Aseprite's JSON export (tags in every direction, per-frame durations,
+  trimmed frames). Players advance by themselves each frame; `play`, `draw` with flips,
+  scale, rotation around the sheet's origin; `on_end` for one-shot animations.
 - Linux: x86_64 and arm64 builds (glibc 2.35+: Ubuntu 22.04+, Steam Deck), runtime
   downloads and the install script; games link the C++ runtime statically.
 

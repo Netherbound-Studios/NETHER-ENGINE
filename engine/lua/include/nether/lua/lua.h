@@ -48,6 +48,10 @@ bool run_buffer(const void* data, usize size, const char* chunk_name);
 bool call(const char* name);
 bool call(const char* name, f64 arg);
 
+// One frame's update: animations (nether.animation players) advance, then
+// nether.update(dt). False on a script error.
+bool update(f32 dt);
+
 // One fixed tick: nether.tick(), then the physics step (nether.physics) with its
 // on_hit/on_leave callbacks. dt: seconds per tick. False on a script error.
 bool tick(f32 dt);

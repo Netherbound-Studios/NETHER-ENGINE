@@ -18,6 +18,8 @@ target_link_libraries(render_test PRIVATE nether::stb)
 nether_add_test(audio_test audio_test.cpp)
 nether_add_test(physics_test physics_test.cpp)
 nether_add_test(tilemap_test tilemap_test.cpp)
+nether_add_test(animation_test animation_test.cpp)
+target_compile_definitions(animation_test PRIVATE NETHER_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/")
 target_compile_definitions(tilemap_test PRIVATE NETHER_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/")
 target_compile_definitions(render_test PRIVATE NETHER_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/" NETHER_TEST_FONT_PATH="${NETHER_DEFAULT_FONT}"
     NETHER_TEST_PNG_PATH="${PROJECT_SOURCE_DIR}/games/lua_demo/gfx/ship.png")

@@ -525,6 +525,31 @@ NETHER_TEST(tilemap_draws_flips_and_animation) {
     tilemap::destroy(map);
 }
 
+// Animation frames: placed by the sheet's origin, flipped in place; a trimmed Aseprite
+// frame keeps its position inside the logical frame (and mirrors with a flip).
+NETHER_TEST(animation_frames_origin_flip_trim) {
+    fs::set_asset_root(NETHER_TEST_DIR);
+    const animation::Sheet hero = animation::load("anim/hero.anim.json");  // origin (0.5, 1)
+    animation::Player      p    = {hero};
+    animation::play(p, "half");  // frame 7: left half black, right half white
+    Array<u8> px;
+    render(g_target, gfx::rgba(0x404040ff), [&] { animation::draw(p, {32, 32}); }, px);  // bottom-center at (32, 32)
+    CHECK(near(at(px, 27, 24), 0, 0, 0) && near(at(px, 37, 24), 255, 255, 255));
+    CHECK(near(at(px, 32, 34), 64, 64, 64));  // nothing below the origin
+    render(g_target, gfx::rgba(0x404040ff), [&] { animation::draw(p, {32, 32}, {.flip_x = true}); }, px);
+    CHECK(near(at(px, 27, 24), 255, 255, 255) && near(at(px, 37, 24), 0, 0, 0));
+
+    const animation::Sheet ase = animation::load("anim/aseprite_array.json");  // origin (0, 0)
+    animation::Player      q   = {ase};
+    animation::play(q, "trimmed");  // only the white right half, 8 px in from the left
+    render(g_target, gfx::rgba(0x404040ff), [&] { animation::draw(q, {8, 8}); }, px);
+    CHECK(near(at(px, 12, 16), 64, 64, 64) && near(at(px, 20, 16), 255, 255, 255));
+    render(g_target, gfx::rgba(0x404040ff), [&] { animation::draw(q, {8, 8}, {.flip_x = true}); }, px);
+    CHECK(near(at(px, 12, 16), 255, 255, 255) && near(at(px, 20, 16), 64, 64, 64));
+    animation::destroy(hero);
+    animation::destroy(ase);
+}
+
 int main(int, char**) {
     if (!SDL_Init(SDL_INIT_VIDEO) || !gfx::detail::init(nullptr, false)) {
         printf("render_test: no GPU available (%s), skipping\n", SDL_GetError());
@@ -536,7 +561,8 @@ int main(int, char**) {
     const int result = nether_test::run_all();
 
     gfx::destroy_texture(g_target);
-    tilemap::detail::shutdown();  // like the app does: frees the map registry
+    tilemap::detail::shutdown();  // like the app does: frees the registries
+    animation::detail::shutdown();
     gfx::detail::shutdown();
     SDL_Quit();
     if (mem::live_allocations() != 0) {

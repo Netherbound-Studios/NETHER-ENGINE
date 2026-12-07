@@ -509,6 +509,92 @@ Streams a track; the previous one fades out as the new one fades in. `options`: 
 ### nether.audio.set_master_volume(volume)
 ### nether.audio.master_volume() -> volume
 
+## nether.animation
+
+Sprite-sheet animations: a **sheet** is an image plus named animations (which frames, how
+fast, looping or not), made with `nether animate` (NETHER's animation editor) or exported
+from [Aseprite](https://www.aseprite.org). Each animated thing gets its own **player**.
+
+```lua
+local hero_sheet, hero
+
+function nether.init()
+    hero_sheet = nether.animation.load("gfx/hero.anim.json")  -- or Aseprite's "gfx/hero.json"
+    hero = hero_sheet:player()                                -- starts the first animation
+    hero.on_end = function(name)                              -- a "once" animation finished
+        if name == "attack" then hero:play("idle") end
+    end
+end
+
+function nether.tick()
+    if moving then hero:play("run") else hero:play("idle") end  -- only restarts on a change
+end
+
+function nether.draw()
+    hero:draw(player.cx, player.y + player.h, { flip_x = facing < 0 })
+end
+```
+
+Players advance by themselves every frame (before `nether.update`); `hero.speed` and
+`hero.paused` control that.
+
+**Sheet files.** `nether animate gfx/hero.png` opens the editor: set the frame size, click
+frames into animations, set their speed and looping, preview, save `gfx/hero.anim.json`.
+The format is plain JSON if you'd rather write it:
+
+```json
+{ "image": "hero.png", "frame_width": 16, "frame_height": 24, "origin": [0.5, 1],
+  "animations": [ { "name": "run", "frames": [4, 5, 6, 7], "fps": 12, "loop": "loop" },
+                  { "name": "attack", "frames": [8, 9, 10], "durations": [60, 60, 200], "loop": "once" } ] }
+```
+
+`frames` count across the grid from the top-left (0, 1, 2... left to right, then the next
+row); `loop` is `"loop"`, `"once"` or `"pingpong"`; `durations` (milliseconds per frame)
+override `fps`; `origin` is the point placed at `x, y` when drawing, as fractions of the
+frame (`[0.5, 1]`: bottom-center, feet on the ground). Optional: `margin`, `spacing`.
+
+**Aseprite.** *File > Export Sprite Sheet*, tick *JSON Data* and *Tags* (array or hash).
+Each tag becomes an animation (forward, reverse, ping-pong), with Aseprite's frame
+durations; trimmed frames stay in place. Without tags, all frames play as `"default"`.
+
+### nether.animation.load(path) -> sheet
+Loads a `.anim.json` or Aseprite `.json` sheet. Stops with an error saying what's wrong if
+it can't.
+
+### Sheet fields and methods
+
+| | |
+|---|---|
+| `sheet.width`, `sheet.height` | the frame size |
+| `sheet.animations` | the animation names, in file order |
+| `sheet:player(name?) -> player` | a new player, playing `name` (default: the first animation) |
+| `sheet:duration(name) -> seconds` | one pass of an animation |
+| `sheet:draw_frame(frame, x, y, options?)` | one sheet frame (0-based), without a player |
+| `sheet:destroy()` | frees it and its image |
+
+### Player fields and methods
+
+`player:play(name, restart?)`: switches animation, from its first frame. Playing the
+current one again does nothing (so calling it every tick is fine) unless `restart` is
+`true`. An unknown name stops with an error listing the sheet's animations.
+
+`player:draw(x, y, options?)`: draws the current frame with the sheet's origin at `x, y`.
+`options`: `flip_x`, `flip_y` (mirror in place), `scale` (or `scale_x`, `scale_y`),
+`rotation` (radians, around the origin), `color` (tint).
+
+`player:restart()`: back to the first frame.
+
+| Field | |
+|---|---|
+| `animation` | the current animation's name |
+| `frame` | position in it, from 1 |
+| `length` | its frame count |
+| `time` | seconds into it |
+| `finished` | a `"once"` animation reached its end |
+| `speed` | `1` normal, `2` double, `0.5` slow motion |
+| `paused` | `true` freezes it |
+| `on_end` | set to `function(name)`: called when a `"once"` animation finishes |
+
 ## nether.physics
 
 Collision and physics, built on [Box2D](https://box2d.org). Everything is in pixels with y

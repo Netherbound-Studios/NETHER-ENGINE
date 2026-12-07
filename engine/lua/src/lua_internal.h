@@ -27,6 +27,9 @@ bool push_physics_step(lua_State* L);  // pushes physics.luau's step(dt); false:
 void release_physics();
 void open_tilemap(lua_State* L);     // nether.tilemap (tilemap.luau over lua_tilemap.cpp)
 void release_tilemap();
+void open_animation(lua_State* L);   // nether.animation (animation.luau over lua_animation.cpp)
+bool push_animation_advance(lua_State* L);  // pushes animation.luau's advance(dt); false if missing
+void release_animation();
 void release_graphics();  // frees textures and fonts scripts loaded, resets state
 void release_audio();     // frees sounds scripts loaded, stops their voices
 void release_system();

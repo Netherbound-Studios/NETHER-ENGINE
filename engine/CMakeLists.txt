@@ -3,8 +3,10 @@ add_library(nether_engine STATIC
     src/audio/audio.cpp
     src/audio/stb_vorbis_impl.c
     src/core/fs.cpp
+    src/core/json.cpp
     src/core/memory.cpp
     src/core/save.cpp
+    src/gfx/animation.cpp
     src/gfx/draw.cpp
     src/gfx/effect.cpp
     src/gfx/effect_spirv.cpp

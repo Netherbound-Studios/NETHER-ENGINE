@@ -740,6 +740,58 @@ NETHER_TEST(tilemap_from_lua) {
     fs::set_asset_root(nullptr);
 }
 
+// nether.animation from scripts: players advance in lua::update, on_end fires once,
+// play() only restarts on a change, errors name the sheet's animations.
+NETHER_TEST(animation_from_lua) {
+    fs::set_asset_root(NETHER_TEST_DIR);
+    CHECK(lua::init());
+    CHECK(lua::run_string(R"(
+        sheet = nether.animation.load("anim/hero.anim.json")
+        info_ok = (sheet.width == 16 and #sheet.animations == 4 and sheet.animations[2] == "jump"
+                   and math.abs(sheet:duration("idle") - 0.4) < 1e-6) and 1 or 0
+        anim = sheet:player()            -- the first animation: idle
+        first = anim.animation
+        ended = {}
+        anim.on_end = function(name) table.insert(ended, name) end
+    )"));
+    CHECK(lua::update(0.15f));
+    CHECK(lua::run_string("frame_after = anim.frame  anim:play('idle')  still = anim.frame  anim:play('jump')"));
+    for (int i = 0; i < 10; ++i) CHECK(lua::update(0.05f));
+    CHECK(lua::run_string(R"(
+        jump_done = anim.finished and 1 or 0
+        ended_count = #ended
+        ended_name = ended[1]
+        anim.speed = 2
+        anim:play("idle", true)
+        nether.animation.load("anim/aseprite_array.json"):player("bounce")   -- a dropped player is fine
+        ok_name, err_name = pcall(function() anim:play("dance") end)
+        ok_load, err_load = pcall(function() nether.animation.load("anim/bad.anim.json") end)
+    )"));
+    CHECK(lua::update(0.1f));
+    CHECK(lua::run_string("fast_frame = anim.frame"));
+    CHECK(global_number("info_ok") == 1.0);
+    CHECK(global_number("frame_after") == 2.0);   // 0.15 s at 10 fps: the second frame
+    CHECK(global_number("still") == 2.0);         // play(current) didn't restart
+    CHECK(global_number("jump_done") == 1.0);
+    CHECK(global_number("ended_count") == 1.0);   // on_end once
+    CHECK(global_number("fast_frame") == 3.0);    // speed 2: 0.1 s = two frames
+    lua_State* L = lua::state();
+    lua_getglobal(L, "first");
+    CHECK(SDL_strcmp(lua_tostring(L, -1), "idle") == 0);
+    lua_pop(L, 1);
+    lua_getglobal(L, "ended_name");
+    CHECK(SDL_strcmp(lua_tostring(L, -1), "jump") == 0);
+    lua_pop(L, 1);
+    lua_getglobal(L, "err_name");
+    CHECK(SDL_strstr(lua_tostring(L, -1), "no animation named \"dance\"") && SDL_strstr(lua_tostring(L, -1), "\"wave\""));
+    lua_pop(L, 1);
+    lua_getglobal(L, "err_load");
+    CHECK(SDL_strstr(lua_tostring(L, -1), "frame 99") != nullptr);
+    lua_pop(L, 1);
+    lua::shutdown();
+    fs::set_asset_root(nullptr);
+}
+
 NETHER_TEST(no_leaks_after_shutdown) {
     const i64 before = mem::live_allocations();
     CHECK(lua::init());

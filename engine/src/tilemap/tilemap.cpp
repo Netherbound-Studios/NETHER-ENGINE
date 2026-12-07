@@ -17,14 +17,14 @@
 
 #include "gfx/stb_image_config.h"  // stbi_zlib_* (stb_image is built into the engine)
 
-#include <yyjson.h>
+#include "core/json_internal.h"
 
 #include <new>
 
 namespace nether::tilemap {
 namespace {
 
-using J = yyjson_val*;
+using J = json::Value;
 
 constexpr u32 kNone       = 0xFFFFFFFFu;
 constexpr u32 kFlipH      = 0x80000000u;
@@ -161,93 +161,16 @@ u32 add_str(MapData& m, const char* text, usize len = static_cast<usize>(-1)) {
     return offset;
 }
 
-// ---- JSON (yyjson, allocating through nether::mem)
+// ---- JSON and paths: core/json_internal.h
 
-void* json_malloc(void*, size_t size) { return mem::alloc(size); }
-void* json_realloc(void*, void* ptr, size_t old_size, size_t size) {
-    void* block = mem::alloc(size);
-    if (block && ptr) SDL_memcpy(block, ptr, old_size < size ? old_size : size);
-    mem::free(ptr);
-    return block;
-}
-void json_free(void*, void* ptr) { mem::free(ptr); }
-const yyjson_alc kJsonAlloc = {json_malloc, json_realloc, json_free, nullptr};
-
-// The document must be freed with yyjson_doc_free.
-yyjson_doc* read_json(const char* path) {
-    Array<u8> bytes;
-    if (!fs::read_asset(path, bytes)) {
-        set_error("cannot read '%s'", path);
-        return nullptr;
-    }
-    yyjson_read_err err;
-    yyjson_doc*     doc = yyjson_read_opts(reinterpret_cast<char*>(bytes.data()), bytes.size(), YYJSON_READ_NOFLAG, &kJsonAlloc, &err);
-    if (!doc) {
-        char msg[160];
-        SDL_snprintf(msg, sizeof(msg), "%s (at byte %u)", err.msg ? err.msg : "invalid JSON", static_cast<unsigned>(err.pos));
-        set_error("'%s' is not valid JSON: %s", path, msg);
-    }
-    return doc;
-}
-
-J           get(J o, const char* key) { return o && yyjson_is_obj(o) ? yyjson_obj_get(o, key) : nullptr; }
-f64         num(J o, const char* key, f64 fallback = 0) {
-    const J v = get(o, key);
-    return v && yyjson_is_num(v) ? yyjson_get_num(v) : fallback;
-}
-bool flag(J o, const char* key, bool fallback = false) {
-    const J v = get(o, key);
-    return v && yyjson_is_bool(v) ? yyjson_get_bool(v) : fallback;
-}
-const char* text(J o, const char* key) {
-    const J v = get(o, key);
-    return v && yyjson_is_str(v) ? yyjson_get_str(v) : "";
-}
-bool is(J o, const char* key) { return get(o, key) != nullptr && !yyjson_is_null(get(o, key)); }
-
-// ---- paths
-
-// The folder part of a path, with its slash ("maps/a.tmj" -> "maps/").
-void dir_of(const char* path, char* out, usize size) {
-    SDL_strlcpy(out, path, size);
-    char* slash = SDL_strrchr(out, '/');
-    if (slash) slash[1] = '\0';
-    else out[0] = '\0';
-}
-
-// dir + relative, with "." and ".." resolved ("maps/" + "../gfx/t.png" -> "gfx/t.png").
-// False if it leaves the game folder.
-bool join(const char* dir, const char* rel, char* out, usize size) {
-    char joined[600];
-    SDL_snprintf(joined, sizeof(joined), "%s%s", dir, rel);
-    for (char* c = joined; *c; ++c) {
-        if (*c == '\\') *c = '/';
-    }
-    const char* parts[64];
-    usize       lens[64];
-    int         count = 0;
-    for (char* p = joined; *p;) {
-        char*       end = SDL_strchr(p, '/');
-        const usize len = end ? static_cast<usize>(end - p) : SDL_strlen(p);
-        if (len == 0 || (len == 1 && p[0] == '.')) {
-        } else if (len == 2 && p[0] == '.' && p[1] == '.') {
-            if (count == 0) return false;
-            --count;
-        } else if (count < 64) {
-            parts[count]  = p;
-            lens[count++] = len;
-        }
-        p += len + (end ? 1 : 0);
-    }
-    usize n = 0;
-    for (int i = 0; i < count && n + lens[i] + 1 < size; ++i) {
-        if (i) out[n++] = '/';
-        SDL_memcpy(out + n, parts[i], lens[i]);
-        n += lens[i];
-    }
-    out[n] = '\0';
-    return true;
-}
+yyjson_doc* read_json(const char* path) { return json::read(path, g_error, sizeof(g_error)); }
+using json::dir_of;
+using json::join;
+using json::flag;
+using json::get;
+using json::num;
+using json::text;
+bool is(J o, const char* key) { return json::has(o, key); }
 
 bool ends_with(const char* s, const char* suffix) {
     const usize a = SDL_strlen(s), b = SDL_strlen(suffix);

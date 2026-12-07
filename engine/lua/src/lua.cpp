@@ -183,6 +183,7 @@ bool init() {
     detail::open_system(g_game);
     detail::open_physics(g_game);
     detail::open_tilemap(g_game);
+    detail::open_animation(g_game);
     detail::open_extensions(g_game);
 
     // the load environment: nether + (through __index) the built-ins, read-only
@@ -215,6 +216,7 @@ void shutdown() {
     detail::release_graphics();
     detail::release_audio();
     detail::release_system();
+    detail::release_animation();
     detail::release_tilemap();  // before physics: maps own collision bodies
     detail::release_physics();
 }
@@ -279,6 +281,16 @@ bool call(const char* name, f64 arg) {
     if (!push_callback(name)) return true;
     lua_pushnumber(g_game, arg);
     return protected_call(g_game, 1, 0);
+}
+
+bool update(f32 dt) {
+    if (!g_game) return false;
+    // animations advance first, so nether.update sees their new frame (and on_end ran)
+    if (detail::push_animation_advance(g_game)) {
+        lua_pushnumber(g_game, dt);
+        if (!protected_call(g_game, 1, 0)) return false;
+    }
+    return call("update", static_cast<f64>(dt));
 }
 
 bool tick(f32 dt) {
